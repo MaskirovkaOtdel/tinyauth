@@ -436,7 +436,7 @@ func (auth *AuthService) IsEmailWhitelisted(provider string, email string) bool 
 			if errors.Is(err, utils.ErrFilterEmpty) {
 				return EffectAbstain
 			}
-			auth.log.App.Error().Err(err).Str("email", email).Msg("Failed to evaluate email whitelist filter, defaulting to deny")
+			auth.log.App.Error().Err(err).Str("provider", provider).Msg("Failed to evaluate email whitelist filter, defaulting to deny")
 			return EffectDeny
 		}
 

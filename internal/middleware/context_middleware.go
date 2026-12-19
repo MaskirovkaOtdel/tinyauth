@@ -245,7 +245,7 @@ func (m *ContextMiddleware) cookieAuth(c *gin.Context, uuid string) (*model.User
 			if err != nil {
 				return nil, fmt.Errorf("error deleting session: %w", err)
 			}
-			return nil, fmt.Errorf("email from session cookie not whitelisted: %s", userContext.OAuth.Email)
+			return nil, fmt.Errorf("email from session cookie not whitelisted")
 		}
 
 	default:

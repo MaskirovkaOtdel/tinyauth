@@ -215,7 +215,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 	}
 
 	if !controller.auth.IsEmailWhitelisted(flow.Service.ID(), user.Email) {
-		controller.log.App.Warn().Str("email", user.Email).Msg("Email not whitelisted, denying access")
+		controller.log.App.Warn().Str("provider", flow.Service.ID()).Msg("Email not whitelisted, denying access")
 		controller.log.AuditLoginFailure(user.Email, flow.Service.ID(), c.ClientIP(), "email not whitelisted")
 
 		queries, err := query.Values(UnauthorizedQuery{
@@ -267,7 +267,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 		return
 	}
 
-	controller.log.App.Debug().Str("username", userinfo.Username).Str("email", userinfo.Email).Msg("Identity created")
+	controller.log.App.Debug().Str("username", userinfo.Username).Msg("Identity created")
 
 	session, err := controller.sessions.Create(c, identity.UUID, model.SessionContext{})
 
@@ -277,7 +277,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 		return
 	}
 
-	controller.log.App.Debug().Str("username", userinfo.Username).Str("email", userinfo.Email).Msg("Session created")
+	controller.log.App.Debug().Str("username", userinfo.Username).Msg("Session created")
 
 	sessionCookie := controller.auth.CreateCookie(service.CreateCookieParams{
 		Name:      controller.runtime.SessionCookieName,
@@ -388,7 +388,7 @@ func (controller *OAuthController) createOAuthUserInfo(input oauthUserInfo) oaut
 		} else {
 			parts := strings.SplitN(input.Email, "@", 2)
 			if len(parts) != 2 {
-				controller.log.App.Error().Str("email", input.Email).Msg("Invalid email address")
+				controller.log.App.Warn().Msg("Invalid email address")
 			} else {
 				info.Username = parts[0]
 			}
@@ -410,7 +410,7 @@ func (controller *OAuthController) createOAuthUserInfo(input oauthUserInfo) oaut
 		controller.log.App.Debug().Msg("No name from OAuth provider, generating from email")
 		parts := strings.SplitN(input.Email, "@", 2)
 		if len(parts) != 2 {
-			controller.log.App.Error().Str("email", input.Email).Msg("Invalid email address")
+			controller.log.App.Warn().Msg("Invalid email address")
 		} else {
 			info.Name = fmt.Sprintf("%s (%s)", utils.Capitalize(parts[0]), parts[1])
 		}

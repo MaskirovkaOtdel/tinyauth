@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"net"
 	"testing"
 
@@ -971,6 +972,61 @@ func TestIPBypassedRule(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, tt.rule.Evaluate(tt.ctx))
+		})
+	}
+}
+
+func TestUserAllowedRule_OAuthEmailNotLogged(t *testing.T) {
+	tests := []struct {
+		name        string
+		whitelist   string
+		expected    Effect
+		logContains string
+	}{
+		{
+			name:        "allows OAuth user without logging the email",
+			whitelist:   "alice@example.com",
+			expected:    EffectAllow,
+			logContains: "User is in OAuth whitelist, allowing access",
+		},
+		{
+			name:        "denies on invalid whitelist filter without logging the email",
+			whitelist:   "/[/",
+			expected:    EffectDeny,
+			logContains: "Invalid entry in OAuth whitelist",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			log := logger.NewLogger().WithTestConfig().WithWriter(&logs)
+			log.Init()
+
+			rule := &UserAllowedRule{Log: log}
+
+			ctx := &ACLContext{
+				ACLs: &model.App{
+					OAuth: model.AppOAuth{Whitelist: tt.whitelist},
+				},
+				UserContext: &model.UserContext{
+					Provider: model.ProviderOAuth,
+					OAuth: &model.OAuthContext{
+						BaseContext: model.BaseContext{
+							Username: "alice",
+							Email:    "alice@example.com",
+						},
+					},
+				},
+			}
+
+			assert.Equal(t, tt.expected, rule.Evaluate(ctx))
+			assert.Contains(t, logs.String(), tt.logContains)
+			// ConsoleWriter wraps field names in ANSI codes, so the name and
+			// value are not one contiguous substring in the captured output.
+			assert.Contains(t, logs.String(), "username=")
+			assert.Contains(t, logs.String(), "alice")
+			assert.NotContains(t, logs.String(), "alice@example.com")
 		})
 	}
 }

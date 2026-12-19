@@ -209,6 +209,40 @@ func TestOAuthCallback_Subject(t *testing.T) {
 	})
 }
 
+func TestOAuthController_CreateOAuthUserInfoInvalidEmailLog(t *testing.T) {
+	tests := []struct {
+		description   string
+		noUserinfoGen bool
+	}{
+		{
+			description:   "generated userinfo path does not log the invalid email",
+			noUserinfoGen: false,
+		},
+		{
+			description:   "no userinfo generation path does not log the invalid email",
+			noUserinfoGen: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.description, func(t *testing.T) {
+			var logs bytes.Buffer
+			log := logger.NewLogger().WithTestConfig().WithWriter(&logs)
+			log.Init()
+
+			cfg := &model.Config{}
+			cfg.Experimental.NoOAuthUserinfoGen = tc.noUserinfoGen
+
+			controller := &OAuthController{log: log, config: cfg}
+
+			controller.createOAuthUserInfo(oauthUserInfo{Email: "not-an-email"})
+
+			assert.Contains(t, logs.String(), "Invalid email address")
+			assert.NotContains(t, logs.String(), "not-an-email")
+		})
+	}
+}
+
 func TestOAuthController_isRedirectSafe(t *testing.T) {
 	log := logger.NewLogger().WithTestConfig()
 	log.Init()

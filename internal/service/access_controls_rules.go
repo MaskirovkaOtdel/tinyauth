@@ -54,11 +54,11 @@ func (rule *UserAllowedRule) Evaluate(ctx *ACLContext) Effect {
 				rule.Log.App.Debug().Msg("OAuth whitelist is empty, abstaining")
 				return EffectAbstain
 			}
-			rule.Log.App.Warn().Err(err).Str("item", ctx.UserContext.OAuth.Email).Msg("Invalid entry in OAuth whitelist")
+			rule.Log.App.Warn().Err(err).Str("username", username).Msg("Invalid entry in OAuth whitelist")
 			return EffectDeny
 		}
 		if match {
-			rule.Log.App.Debug().Str("email", ctx.UserContext.OAuth.Email).Msg("User is in OAuth whitelist, allowing access")
+			rule.Log.App.Debug().Str("username", username).Msg("User is in OAuth whitelist, allowing access")
 			return EffectAllow
 		}
 		return EffectDeny
