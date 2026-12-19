@@ -245,6 +245,48 @@ func TestProxyController(t *testing.T) {
 			},
 		},
 		{
+			description: "Ensure forward auth with non browser returns a basic auth challenge when basic auth is configured",
+			middlewares: []gin.HandlerFunc{},
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				req := httptest.NewRequest("GET", "/api/auth/traefik", nil)
+				req.Header.Set("x-forwarded-host", "test.example.com")
+				req.Header.Set("x-forwarded-proto", "https")
+				req.Header.Set("x-forwarded-uri", "/")
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+				assert.Equal(t, `Basic realm="Tinyauth"`, recorder.Header().Get("www-authenticate"))
+				assert.Contains(t, recorder.Header().Get("x-tinyauth-location"), "https://tinyauth.example.com/login")
+			},
+		},
+		{
+			description: "Ensure auth request with non browser returns a basic auth challenge when basic auth is configured",
+			middlewares: []gin.HandlerFunc{},
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				req := httptest.NewRequest("GET", "/api/auth/nginx", nil)
+				req.Header.Set("x-original-url", "https://test.example.com/")
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+				assert.Equal(t, `Basic realm="Tinyauth"`, recorder.Header().Get("www-authenticate"))
+			},
+		},
+		{
+			description: "Ensure forward auth with browser does not return a basic auth challenge",
+			middlewares: []gin.HandlerFunc{},
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				req := httptest.NewRequest("GET", "/api/auth/traefik", nil)
+				req.Header.Set("x-forwarded-host", "test.example.com")
+				req.Header.Set("x-forwarded-proto", "https")
+				req.Header.Set("x-forwarded-uri", "/")
+				req.Header.Set("user-agent", browserUserAgent)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusFound, recorder.Code)
+				assert.Equal(t, "", recorder.Header().Get("www-authenticate"))
+			},
+		},
+		{
 			description: "Ensure forward auth with non browser returns json for caddy",
 			middlewares: []gin.HandlerFunc{},
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
@@ -1224,6 +1266,105 @@ func TestProxyController_LocalIdentity(t *testing.T) {
 			assert.Equal(t, "testuser", recorder.Header().Get("Remote-User"))
 			assert.Equal(t, "Linked Name", recorder.Header().Get("Remote-Name"))
 			assert.Equal(t, "alice@example.com", recorder.Header().Get("Remote-Email"))
+		})
+	}
+}
+
+func TestProxyController_WWWAuthenticateChallenge(t *testing.T) {
+	log := logger.NewLogger().WithTestConfig()
+	log.Init()
+
+	testCases := []struct {
+		description string
+		localUsers  map[string]model.LocalUser
+		expected    string
+	}{
+		{
+			description: "Challenge is sent when local users are configured",
+			localUsers: map[string]model.LocalUser{
+				"testuser": {
+					Username: "testuser",
+					Password: "password",
+				},
+			},
+			expected: `Basic realm="Tinyauth"`,
+		},
+		{
+			description: "Challenge is not sent when no basic auth backend is configured",
+			localUsers:  map[string]model.LocalUser{},
+			expected:    "",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.description, func(t *testing.T) {
+			cfg, runtime := test.CreateTestConfigs(t)
+			runtime.LocalUsers = tc.localUsers
+
+			dg := ding.New(context.TODO())
+
+			aclsService := service.NewAccessControlsService(service.AccessControlServiceInput{
+				Log:           log,
+				Config:        &cfg,
+				Runtime:       &runtime,
+				LabelProvider: nil,
+			})
+
+			policyEngine, err := service.NewPolicyEngine(service.PolicyEngineInput{
+				Log:    log,
+				Config: &cfg,
+			})
+			require.NoError(t, err)
+
+			policyEngine.RegisterRule(service.RuleUserAllowed, &service.UserAllowedRule{
+				Log: log,
+			})
+			policyEngine.RegisterRule(service.RuleAuthEnabled, &service.AuthEnabledRule{
+				Log: log,
+			})
+			policyEngine.RegisterRule(service.RuleIPAllowed, &service.IPAllowedRule{
+				Log:    log,
+				Config: cfg,
+			})
+			policyEngine.RegisterRule(service.RuleIPBypassed, &service.IPBypassedRule{
+				Log: log,
+			})
+
+			authService, err := service.NewAuthService(service.AuthServiceInput{
+				Log:          log,
+				Config:       &cfg,
+				Runtime:      &runtime,
+				Ding:         dg,
+				LDAP:         nil,
+				Tailscale:    nil,
+				PolicyEngine: policyEngine,
+			})
+			require.NoError(t, err)
+
+			gin.SetMode(gin.TestMode)
+			router := gin.New()
+			group := router.Group("/api")
+
+			NewProxyController(ProxyControllerInput{
+				Log:           log,
+				RuntimeConfig: &runtime,
+				Config:        &cfg,
+				RouterGroup:   group,
+				ACLsService:   aclsService,
+				AuthService:   authService,
+				PolicyEngine:  policyEngine,
+			})
+
+			req := httptest.NewRequest("GET", "/api/auth/traefik", nil)
+			req.Header.Set("x-forwarded-host", "test.example.com")
+			req.Header.Set("x-forwarded-proto", "https")
+			req.Header.Set("x-forwarded-uri", "/")
+
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, req)
+
+			require.Equal(t, http.StatusUnauthorized, recorder.Code)
+			assert.Equal(t, tc.expected, recorder.Header().Get("www-authenticate"))
 		})
 	}
 }

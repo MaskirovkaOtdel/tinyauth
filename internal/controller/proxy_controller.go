@@ -309,6 +309,14 @@ func (controller *ProxyController) proxyHandler(c *gin.Context) {
 
 	if !controller.useBrowserResponse(proxyCtx) {
 		c.Header("x-tinyauth-location", redirectURL)
+
+		// Non-browser clients that authenticate on challenge (for example
+		// libsoup based DAV clients) never send credentials without one,
+		// so advertise basic auth when it can actually be used here.
+		if controller.basicAuthConfigured() {
+			c.Header("www-authenticate", `Basic realm="Tinyauth"`)
+		}
+
 		c.JSON(401, gin.H{
 			"status":  401,
 			"message": "Unauthorized",
@@ -358,6 +366,18 @@ func (controller *ProxyController) handleError(c *gin.Context, proxyCtx ProxyCon
 func (controller *ProxyController) getHeader(c *gin.Context, header string) (string, bool) {
 	val := c.Request.Header.Get(header)
 	return val, strings.TrimSpace(val) != ""
+}
+
+// basicAuthConfigured reports whether a basic auth challenge can be
+// honoured: the context middleware only authenticates basic credentials
+// against local users and LDAP, so the challenge is only advertised when
+// one of those backends is configured.
+func (controller *ProxyController) basicAuthConfigured() bool {
+	if controller.auth == nil {
+		return false
+	}
+
+	return controller.auth.LocalAuthConfigured() || controller.auth.LDAPAuthConfigured()
 }
 
 func (controller *ProxyController) useBrowserResponse(proxyCtx ProxyContext) bool {
