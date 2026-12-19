@@ -1227,3 +1227,106 @@ func TestProxyController_LocalIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestProxyController_TrustedProxyEnforcement(t *testing.T) {
+	log := logger.NewLogger().WithTestConfig()
+	log.Init()
+
+	const browserUA = "Mozilla/5.0 (Linux; Android 8.0.0; SM-G955U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36"
+
+	tests := []struct {
+		description    string
+		trustedProxies []string
+		remoteAddr     string
+		expectedStatus int
+	}{
+		{
+			description:    "no trusted proxies configured accepts any peer",
+			trustedProxies: nil,
+			remoteAddr:     "192.0.2.1:1234",
+			expectedStatus: http.StatusFound,
+		},
+		{
+			description:    "peer in the trusted proxies list is accepted",
+			trustedProxies: []string{"192.0.2.1"},
+			remoteAddr:     "192.0.2.1:1234",
+			expectedStatus: http.StatusFound,
+		},
+		{
+			description:    "peer in a trusted proxies CIDR is accepted",
+			trustedProxies: []string{"192.0.2.0/24"},
+			remoteAddr:     "192.0.2.55:1234",
+			expectedStatus: http.StatusFound,
+		},
+		{
+			description:    "peer outside the trusted proxies list is rejected",
+			trustedProxies: []string{"10.0.0.1"},
+			remoteAddr:     "192.0.2.1:1234",
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			description:    "different peer outside the trusted proxies list is rejected",
+			trustedProxies: []string{"192.0.2.1"},
+			remoteAddr:     "203.0.113.7:1234",
+			expectedStatus: http.StatusForbidden,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.description, func(t *testing.T) {
+			cfg, runtime := test.CreateTestConfigs(t)
+			cfg.Auth.TrustedProxies = tc.trustedProxies
+
+			policyEngine, err := service.NewPolicyEngine(service.PolicyEngineInput{
+				Log:    log,
+				Config: &cfg,
+			})
+			require.NoError(t, err)
+
+			policyEngine.RegisterRule(service.RuleUserAllowed, &service.UserAllowedRule{Log: log})
+			policyEngine.RegisterRule(service.RuleOAuthGroup, &service.OAuthGroupRule{Log: log})
+			policyEngine.RegisterRule(service.RuleLDAPGroup, &service.LDAPGroupRule{Log: log})
+			policyEngine.RegisterRule(service.RuleAuthEnabled, &service.AuthEnabledRule{Log: log})
+			policyEngine.RegisterRule(service.RuleIPAllowed, &service.IPAllowedRule{Log: log, Config: cfg})
+			policyEngine.RegisterRule(service.RuleIPBypassed, &service.IPBypassedRule{Log: log, Config: cfg})
+
+			acls := service.NewAccessControlsService(service.AccessControlServiceInput{
+				Config:  &cfg,
+				Runtime: &runtime,
+				Log:     log,
+			})
+
+			gin.SetMode(gin.TestMode)
+			router := gin.New()
+
+			NewProxyController(ProxyControllerInput{
+				Log:           log,
+				Config:        &cfg,
+				RuntimeConfig: &runtime,
+				RouterGroup:   router.Group("/api"),
+				ACLsService:   acls,
+				PolicyEngine:  policyEngine,
+			})
+
+			req := httptest.NewRequest(http.MethodGet, "/api/auth/traefik", nil)
+			req.RemoteAddr = tc.remoteAddr
+			req.Header.Set("x-forwarded-host", "test.example.com")
+			req.Header.Set("x-forwarded-proto", "https")
+			req.Header.Set("x-forwarded-uri", "/")
+			req.Header.Set("user-agent", browserUA)
+
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, req)
+
+			assert.Equal(t, tc.expectedStatus, recorder.Code)
+
+			if tc.expectedStatus == http.StatusForbidden {
+				assert.Contains(t, recorder.Body.String(), "Forbidden")
+				assert.Empty(t, recorder.Header().Get("Location"))
+				assert.Empty(t, recorder.Header().Get("Remote-User"))
+			} else {
+				assert.Contains(t, recorder.Header().Get("Location"), "https://tinyauth.example.com/login")
+			}
+		})
+	}
+}

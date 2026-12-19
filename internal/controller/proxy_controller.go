@@ -95,6 +95,18 @@ func NewProxyController(i ProxyControllerInput) *ProxyController {
 }
 
 func (controller *ProxyController) proxyHandler(c *gin.Context) {
+	// The forwarded headers below decide which application's access controls
+	// apply, so once the operator has declared their proxies we only accept
+	// forward-auth requests that come from one of them
+	if !controller.requestFromTrustedProxy(c) {
+		controller.log.App.Warn().Str("ip", c.RemoteIP()).Msg("Rejected forward-auth request from an untrusted proxy")
+		c.JSON(403, gin.H{
+			"status":  403,
+			"message": "Forbidden",
+		})
+		return
+	}
+
 	// Load proxy context based on the request type
 	proxyCtx, err := controller.getProxyContext(c)
 
@@ -317,6 +329,43 @@ func (controller *ProxyController) proxyHandler(c *gin.Context) {
 	}
 
 	c.Redirect(http.StatusFound, redirectURL)
+}
+
+// requestFromTrustedProxy reports whether the direct peer of a forward-auth
+// request is allowed to supply the forwarded headers that select an
+// application's access controls. Enforcement follows the same contract as
+// the IP access controls: it only applies once trusted proxies are
+// configured, because the list is what names the proxies. With no list the
+// request is accepted as before, and startup already warns that trusted
+// proxies are not configured.
+func (controller *ProxyController) requestFromTrustedProxy(c *gin.Context) bool {
+	if len(controller.config.Auth.TrustedProxies) == 0 {
+		return true
+	}
+
+	peer := c.RemoteIP()
+
+	if peer == "" {
+		// No IP peer, for example the unix socket listener: only a process
+		// with local access to the socket can make the request at all
+		return true
+	}
+
+	for _, proxy := range controller.config.Auth.TrustedProxies {
+		match, err := utils.CheckIPFilter(proxy, peer)
+
+		if err != nil {
+			// Entries are validated at startup by SetTrustedProxies, skip
+			// anything invalid instead of trusting it
+			continue
+		}
+
+		if match {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (controller *ProxyController) setHeaders(c *gin.Context, acls *model.App) {
