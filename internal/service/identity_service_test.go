@@ -566,6 +566,7 @@ func TestIdentityService_Load(t *testing.T) {
 
 	type testCase struct {
 		description string
+		provider    string
 		contextJSON string
 		expect      model.IdentityContext
 		missing     bool
@@ -574,6 +575,7 @@ func TestIdentityService_Load(t *testing.T) {
 	testCases := []testCase{
 		{
 			description: "identity with context",
+			provider:    "github",
 			contextJSON: `{"oauth":{"groups":"admins,users","display_name":"Alice Smith"}}`,
 			expect: model.IdentityContext{
 				OAuth: model.IdentityOAuthContext{Groups: "admins,users", DisplayName: "Alice Smith"},
@@ -581,6 +583,7 @@ func TestIdentityService_Load(t *testing.T) {
 		},
 		{
 			description: "identity without context",
+			provider:    "gitlab",
 		},
 		{
 			description: "missing identity",
@@ -595,7 +598,7 @@ func TestIdentityService_Load(t *testing.T) {
 					UUID:           t.Name(),
 					UserUUID:       user.UUID,
 					ProviderType:   "oauth",
-					Provider:       "github",
+					Provider:       tc.provider,
 					ProviderUserID: "github-alice",
 					ContextJSON:    tc.contextJSON,
 				})
@@ -615,7 +618,7 @@ func TestIdentityService_Load(t *testing.T) {
 				Username:        "alice",
 				Email:           "alice@example.com",
 				Name:            "Alice",
-				Provider:        "github",
+				Provider:        tc.provider,
 				ProviderType:    model.ProviderOAuth,
 				ProviderUserID:  "github-alice",
 				IdentityContext: tc.expect,

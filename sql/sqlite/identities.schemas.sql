@@ -7,3 +7,5 @@ CREATE TABLE IF NOT EXISTS "identities" (
     "context_json" TEXT NOT NULL,
     FOREIGN KEY("user_uuid") REFERENCES "users"("uuid") ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX "identities_provider_unique" ON "identities" ("provider_type", "provider", "provider_user_id");
