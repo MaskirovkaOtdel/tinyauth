@@ -288,6 +288,7 @@ type OAuthServiceClaimsMap struct {
 	Name          string `description:"Name claim." yaml:"name,omitempty"`
 	Groups        string `description:"Groups claim." yaml:"groups,omitempty"`
 	EmailVerified string `description:"Email verified claim." yaml:"emailVerified,omitempty"`
+	Picture       string `description:"Picture claim." yaml:"picture,omitempty"`
 }
 
 type OIDCClientConfig struct {

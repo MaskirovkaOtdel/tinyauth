@@ -73,6 +73,7 @@ type IdentityLocalContext struct {
 type IdentityOAuthContext struct {
 	Groups      string `json:"groups"`
 	DisplayName string `json:"display_name"`
+	Picture     string `json:"picture"`
 }
 
 type IdentityLDAPContext struct {

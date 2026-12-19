@@ -9,6 +9,7 @@ type Claims struct {
 	Name              string `json:"name"`
 	Email             string `json:"email"`
 	PreferredUsername string `json:"preferred_username"`
+	Picture           string `json:"picture"`
 	Groups            any    `json:"groups"`
 	EmailVerified     bool   `json:"email_verified"`
 }

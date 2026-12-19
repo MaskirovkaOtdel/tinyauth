@@ -105,6 +105,7 @@ func (s *OAuthService) mapClaims(claims map[string]any) model.Claims {
 		Email:             mapClaim[string]("email", s.serviceCfg.Claims.Email, claims),
 		Groups:            mapClaim[any]("groups", s.serviceCfg.Claims.Groups, claims),
 		EmailVerified:     mapClaim[bool]("email_verified", s.serviceCfg.Claims.EmailVerified, claims),
+		Picture:           mapClaim[string]("picture", s.serviceCfg.Claims.Picture, claims),
 	}
 }
 

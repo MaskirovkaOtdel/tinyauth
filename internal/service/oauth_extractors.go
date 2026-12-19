@@ -16,9 +16,10 @@ type GithubEmailResponse []struct {
 }
 
 type GithubUserinfoResponse struct {
-	Login string `json:"login"`
-	Name  string `json:"name"`
-	ID    int    `json:"id"`
+	Login     string `json:"login"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatar_url"`
+	ID        int    `json:"id"`
 }
 
 func defaultExtractor(client *http.Client, ctx context.Context, url string, mapClaims MapClaims) (*model.Claims, error) {
@@ -73,6 +74,7 @@ func githubExtractor(client *http.Client, ctx context.Context, _ string, _ MapCl
 
 	user.PreferredUsername = userInfo.Login
 	user.Name = userInfo.Name
+	user.Picture = userInfo.AvatarURL
 	user.Sub = strconv.Itoa(userInfo.ID)
 	user.EmailVerified = true
 

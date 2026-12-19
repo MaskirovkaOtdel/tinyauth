@@ -248,6 +248,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 		OAuth: model.IdentityOAuthContext{
 			Groups:      utils.CoalesceToString(user.Groups),
 			DisplayName: flow.Service.Name(),
+			Picture:     user.Picture,
 		},
 	}
 

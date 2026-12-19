@@ -84,6 +84,7 @@ type OAuthContext struct {
 	BaseContext
 	Groups      []string
 	DisplayName string
+	Picture     string
 	ProviderID  string
 }
 
@@ -194,6 +195,7 @@ func (c *UserContext) NewFromSession(session SessionGetResult, identity Identity
 				return strings.Split(identity.IdentityContext.OAuth.Groups, ",")
 			}(),
 			DisplayName: identity.IdentityContext.OAuth.DisplayName,
+			Picture:     identity.IdentityContext.OAuth.Picture,
 			ProviderID:  identity.Provider,
 		}
 	default:
