@@ -157,3 +157,17 @@ func TestParseUser(t *testing.T) {
 	_, err = utils.ParseUser("   :   :   ")
 	assert.ErrorContains(t, err, "invalid user format")
 }
+
+func TestParseUsersDuplicateUsername(t *testing.T) {
+	hash := "$2a$10$Mz5xhkfSJUtPWkzCd/TdaePh9CaXc5QcGII5wIMPLSR46eTwma30G"
+	noAttrs := map[string]model.UserAttributes{}
+
+	users, err := utils.ParseUsers([]string{"user1:" + hash, "user2:" + hash}, noAttrs)
+	require.NoError(t, err)
+	require.NotNil(t, users)
+	assert.Len(t, *users, 2)
+
+	_, err = utils.ParseUsers([]string{"user1:" + hash, "user1:" + hash}, noAttrs)
+	assert.ErrorContains(t, err, "duplicate username")
+	assert.ErrorContains(t, err, "user1")
+}

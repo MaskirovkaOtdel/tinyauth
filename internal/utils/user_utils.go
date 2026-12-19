@@ -16,6 +16,8 @@ func ParseUsers(usersStr []string, userAttributes map[string]model.UserAttribute
 		return nil, nil
 	}
 
+	seen := make(map[string]struct{})
+
 	for _, user := range usersStr {
 		if strings.TrimSpace(user) == "" {
 			continue
@@ -24,6 +26,10 @@ func ParseUsers(usersStr []string, userAttributes map[string]model.UserAttribute
 		if err != nil {
 			return nil, err
 		}
+		if _, ok := seen[parsed.Username]; ok {
+			return nil, fmt.Errorf("duplicate username in users configuration: %s", parsed.Username)
+		}
+		seen[parsed.Username] = struct{}{}
 		if attrs, ok := userAttributes[parsed.Username]; ok {
 			parsed.Attributes = attrs
 		}

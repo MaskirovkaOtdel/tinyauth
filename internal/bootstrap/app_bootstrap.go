@@ -121,7 +121,8 @@ func (app *BootstrapApp) Setup() error {
 	if users != nil {
 		// Reverse the users slice so that the first username is the one
 		// that will be used, preserving the order of the users slice as it
-		// was in previous versions. Tinyauth should ideally reject duplicate usernames.
+		// was in previous versions. Duplicate usernames are rejected by
+		// utils.ParseUsers, so no entry can shadow another here.
 		slices.Reverse(*users)
 		for _, u := range *users {
 			app.runtime.LocalUsers[u.Username] = u
