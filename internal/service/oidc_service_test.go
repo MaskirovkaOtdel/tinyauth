@@ -139,10 +139,10 @@ func TestCompileUserinfo(t *testing.T) {
 
 	tests := []testCase{
 		{
-			description: "openid scope only returns sub and updated_at",
+			description: "openid scope only returns sub",
 			scope:       "openid",
 			run: func(t *testing.T, info Userinfo) {
-				assert.Equal(t, int64(1234567890), info.UpdatedAt)
+				assert.Zero(t, info.UpdatedAt)
 				assert.Equal(t, "test-sub", info.Subject)
 				assert.Empty(t, info.Name)
 				assert.Empty(t, info.Email)
@@ -155,6 +155,7 @@ func TestCompileUserinfo(t *testing.T) {
 			description: "profile scope returns all profile fields",
 			scope:       "openid profile",
 			run: func(t *testing.T, info Userinfo) {
+				assert.Equal(t, int64(1234567890), info.UpdatedAt)
 				assert.Equal(t, "Test User", info.Name)
 				assert.Equal(t, "testuser", info.PreferredUsername)
 				assert.Equal(t, "Test", info.GivenName)

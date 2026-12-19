@@ -821,11 +821,11 @@ func (service *OIDCService) SessionUserinfo(entry *repository.OIDCSession) (User
 func (service *OIDCService) compileScopedUserinfo(user Userinfo, scope string) Userinfo {
 	scopes := strings.Split(scope, " ")
 	userinfo := Userinfo{
-		Subject:   user.Subject,
-		UpdatedAt: user.UpdatedAt,
+		Subject: user.Subject,
 	}
 
 	if slices.Contains(scopes, "profile") {
+		userinfo.UpdatedAt = user.UpdatedAt
 		userinfo.Name = user.Name
 		userinfo.PreferredUsername = user.PreferredUsername
 		userinfo.GivenName = user.GivenName
