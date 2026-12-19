@@ -200,6 +200,21 @@ func (auth *AuthService) verifyPassword(user model.User, password string) error 
 }
 
 func (auth *AuthService) Authenticate(username string, password string) (*model.User, error) {
+	return auth.authenticate(username, password, username)
+}
+
+// AuthenticateBasicAuth authenticates a user from a basic auth header, as
+// used by forward-auth and API requests. Its failed attempts are recorded
+// under a separate lockout identifier from the interactive login: proxies
+// forward the protected application's own Authorization header to tinyauth,
+// so credentials that belong to the application rather than to a tinyauth
+// user must not be able to lock that user out of the web and TOTP login
+// (and an interactive lock must not block basic auth either).
+func (auth *AuthService) AuthenticateBasicAuth(username string, password string) (*model.User, error) {
+	return auth.authenticate(username, password, "basic:"+username)
+}
+
+func (auth *AuthService) authenticate(username string, password string, lockoutIdentifier string) (*model.User, error) {
 	user, err := auth.resolveUser(username)
 
 	if err != nil {
@@ -210,8 +225,8 @@ func (auth *AuthService) Authenticate(username string, password string) (*model.
 		return nil, fmt.Errorf("failed to resolve user: %w", err)
 	}
 
-	err = auth.WithLoginAttempt(username, func(actions cache.CacheStoreActions[LoginAttempt]) error {
-		locked, until := auth.IsAccountLocked(username, actions)
+	err = auth.WithLoginAttempt(lockoutIdentifier, func(actions cache.CacheStoreActions[LoginAttempt]) error {
+		locked, until := auth.IsAccountLocked(lockoutIdentifier, actions)
 
 		if locked {
 			return AccountLockedError{
@@ -223,7 +238,7 @@ func (auth *AuthService) Authenticate(username string, password string) (*model.
 
 		if err != nil {
 			if errors.Is(err, ErrUserInvalidPassword) {
-				auth.RecordLoginAttempt(username, false, actions)
+				auth.RecordLoginAttempt(lockoutIdentifier, false, actions)
 			}
 			return err
 		}
@@ -234,7 +249,7 @@ func (auth *AuthService) Authenticate(username string, password string) (*model.
 			}
 		}
 
-		auth.RecordLoginAttempt(username, true, actions)
+		auth.RecordLoginAttempt(lockoutIdentifier, true, actions)
 		return nil
 	})
 
