@@ -150,6 +150,13 @@ func NewLDAPService(i LDAPServiceInput) (*LDAPService, error) {
 	return ldap, nil
 }
 
+// ldapFilter substitutes every %s placeholder in a search filter template
+// with the filter-escaped value. Templates may reference the value more
+// than once, for example (|(uid=%s)(mail=%s)).
+func ldapFilter(template string, value string) string {
+	return strings.ReplaceAll(template, "%s", ldapgo.EscapeFilter(value))
+}
+
 func (l *LDAPService) LookupUser(filter string) (*LDAPCacheEntry, error) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
@@ -166,7 +173,7 @@ func (l *LDAPService) LookupUser(filter string) (*LDAPCacheEntry, error) {
 	userSearch, err := l.conn.Search(ldapgo.NewSearchRequest(
 		l.config.LDAP.BaseDN,
 		ldapgo.ScopeWholeSubtree, ldapgo.NeverDerefAliases, 0, 0, false,
-		strings.Replace(l.config.LDAP.SearchFilter, "%s", ldapgo.EscapeFilter(filter), 1),
+		ldapFilter(l.config.LDAP.SearchFilter, filter),
 		[]string{"dn", "mail", "cn"},
 		nil,
 	))
@@ -189,7 +196,7 @@ func (l *LDAPService) LookupUser(filter string) (*LDAPCacheEntry, error) {
 	groupsSearch, err := l.conn.Search(ldapgo.NewSearchRequest(
 		l.config.LDAP.BaseDN,
 		ldapgo.ScopeWholeSubtree, ldapgo.NeverDerefAliases, 0, 0, false,
-		strings.Replace(l.config.LDAP.GroupSearchFilter, "%s", ldapgo.EscapeFilter(dn), 1),
+		ldapFilter(l.config.LDAP.GroupSearchFilter, dn),
 		[]string{"dn"},
 		nil,
 	))
