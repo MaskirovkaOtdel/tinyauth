@@ -69,7 +69,13 @@ func NewLDAPService(i LDAPServiceInput) (*LDAPService, error) {
 		ctx:    i.Ctx,
 	}
 
-	ldap.bindPw = utils.GetSecret(i.Config.LDAP.BindPassword, i.Config.LDAP.BindPasswordFile)
+	bindPw, err := utils.GetSecret(i.Config.LDAP.BindPassword, i.Config.LDAP.BindPasswordFile)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to load LDAP bind password: %w", err)
+	}
+
+	ldap.bindPw = bindPw
 
 	// Check whether authentication with client certificate is possible
 	if i.Config.LDAP.AuthCert != "" && i.Config.LDAP.AuthKey != "" {
@@ -95,7 +101,7 @@ func NewLDAPService(i LDAPServiceInput) (*LDAPService, error) {
 		*/
 	}
 
-	_, err := ldap.connect()
+	_, err = ldap.connect()
 
 	if err != nil {
 		// 3s + 4.5s (3x1.5) = ~6.75-8.25s total wait time before giving up

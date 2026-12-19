@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -1224,6 +1226,53 @@ func TestProxyController_LocalIdentity(t *testing.T) {
 			assert.Equal(t, "testuser", recorder.Header().Get("Remote-User"))
 			assert.Equal(t, "Linked Name", recorder.Header().Get("Remote-Name"))
 			assert.Equal(t, "alice@example.com", recorder.Header().Get("Remote-Email"))
+		})
+	}
+}
+
+func TestProxyControllerSetHeadersBasicAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	log := logger.NewLogger().WithTestConfig()
+	log.Init()
+
+	controller := &ProxyController{log: log}
+
+	secretFile := filepath.Join(t.TempDir(), "basic-auth-password")
+
+	err := os.WriteFile(secretFile, []byte("file-password\n"), 0o600)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name         string
+		passwordFile string
+		expectedAuth string
+	}{
+		{
+			name:         "password loaded from file sets the basic auth header",
+			passwordFile: secretFile,
+			expectedAuth: "Basic " + base64.StdEncoding.EncodeToString([]byte("app-user:file-password")),
+		},
+		{
+			name:         "unreadable password file skips the basic auth header",
+			passwordFile: filepath.Join(t.TempDir(), "missing-password"),
+			expectedAuth: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+
+			acls := &model.App{}
+			acls.Response.BasicAuth.Username = "app-user"
+			acls.Response.BasicAuth.PasswordFile = tt.passwordFile
+
+			controller.setHeaders(c, acls)
+
+			assert.Equal(t, tt.expectedAuth, recorder.Header().Get("Authorization"))
 		})
 	}
 }

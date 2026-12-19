@@ -90,7 +90,11 @@ func NewTailscaleService(i TailscaleServiceInput) (*TailscaleService, error) {
 		return nil, fmt.Errorf("tailscale tailnet not set")
 	}
 
-	apiToken := utils.GetSecret(i.Config.Tailscale.APIToken, i.Config.Tailscale.APITokenFile)
+	apiToken, err := utils.GetSecret(i.Config.Tailscale.APIToken, i.Config.Tailscale.APITokenFile)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to load tailscale api token: %w", err)
+	}
 
 	if apiToken == "" {
 		return nil, fmt.Errorf("tailscale api token not set")
@@ -130,7 +134,7 @@ func NewTailscaleService(i TailscaleServiceInput) (*TailscaleService, error) {
 		Timeout: 10 * time.Second,
 	}
 
-	_, _, err := s.getDeviceList()
+	_, _, err = s.getDeviceList()
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get device list: %w", err)

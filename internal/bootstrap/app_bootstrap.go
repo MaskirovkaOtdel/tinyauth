@@ -154,7 +154,11 @@ func (app *BootstrapApp) Setup() error {
 
 		provider.Whitelist = providerWhitelist
 
-		secret := utils.GetSecret(provider.ClientSecret, provider.ClientSecretFile)
+		secret, err := utils.GetSecret(provider.ClientSecret, provider.ClientSecretFile)
+
+		if err != nil {
+			return fmt.Errorf("failed to load client secret for provider %s: %w", id, err)
+		}
 		provider.ClientSecret = secret
 		provider.ClientSecretFile = ""
 

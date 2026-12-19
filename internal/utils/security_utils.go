@@ -17,21 +17,21 @@ var (
 	ErrFilterEmpty = errors.New("filter is empty")
 )
 
-func GetSecret(conf string, file string) string {
+func GetSecret(conf string, file string) (string, error) {
 	if conf == "" && file == "" {
-		return ""
+		return "", nil
 	}
 
 	if conf != "" {
-		return conf
+		return conf, nil
 	}
 
 	contents, err := ReadFile(file)
 	if err != nil {
-		return ""
+		return "", fmt.Errorf("failed to read secret file %s: %w", file, err)
 	}
 
-	return ParseSecretFile(contents)
+	return ParseSecretFile(contents), nil
 }
 
 func ParseSecretFile(contents string) string {

@@ -322,7 +322,11 @@ func NewOIDCService(i OIDCServiceInput) (*OIDCService, error) {
 
 	// Load the client secrets from files if they exist
 	for id, client := range clients {
-		secret := utils.GetSecret(client.ClientSecret, client.ClientSecretFile)
+		secret, err := utils.GetSecret(client.ClientSecret, client.ClientSecretFile)
+
+		if err != nil {
+			return nil, fmt.Errorf("failed to load client secret for OIDC client %s: %w", client.ClientID, err)
+		}
 		if secret != "" {
 			client.ClientSecret = secret
 		}

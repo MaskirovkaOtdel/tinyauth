@@ -2,6 +2,7 @@ package utils_test
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,30 +12,42 @@ import (
 
 func TestGetSecret(t *testing.T) {
 	// Setup
-	file, err := os.Create("/tmp/tinyauth_test_secret")
+	secretFile := filepath.Join(t.TempDir(), "secret")
+
+	err := os.WriteFile(secretFile, []byte("       secret       \n"), 0o600)
 	require.NoError(t, err)
 
-	_, err = file.WriteString("       secret       \n")
-	require.NoError(t, err)
+	missingFile := filepath.Join(t.TempDir(), "missing")
 
-	err = file.Close()
-	require.NoError(t, err)
-	defer os.Remove("/tmp/tinyauth_test_secret")
+	tests := []struct {
+		name     string
+		conf     string
+		file     string
+		expected string
+		wantErr  bool
+	}{
+		{name: "value from config", conf: "mysecret", file: "", expected: "mysecret"},
+		{name: "value from file", conf: "", file: secretFile, expected: "secret"},
+		{name: "config takes precedence over file", conf: "mysecret", file: secretFile, expected: "mysecret"},
+		{name: "no value configured", conf: "", file: "", expected: ""},
+		{name: "missing file returns an error", conf: "", file: missingFile, expected: "", wantErr: true},
+		{name: "directory as file returns an error", conf: "", file: t.TempDir(), expected: "", wantErr: true},
+	}
 
-	// Get from config
-	assert.Equal(t, "mysecret", utils.GetSecret("mysecret", ""))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			secret, err := utils.GetSecret(tt.conf, tt.file)
 
-	// Get from file
-	assert.Equal(t, "secret", utils.GetSecret("", "/tmp/tinyauth_test_secret"))
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.file)
+			} else {
+				require.NoError(t, err)
+			}
 
-	// Get from both (config should take precedence)
-	assert.Equal(t, "mysecret", utils.GetSecret("mysecret", "/tmp/tinyauth_test_secret"))
-
-	// Get from none
-	assert.Equal(t, "", utils.GetSecret("", ""))
-
-	// Get from non-existing file
-	assert.Equal(t, "", utils.GetSecret("", "/tmp/non_existing_file"))
+			assert.Equal(t, tt.expected, secret)
+		})
+	}
 }
 
 func TestParseSecretFile(t *testing.T) {

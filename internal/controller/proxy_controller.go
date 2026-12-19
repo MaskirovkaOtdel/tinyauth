@@ -332,7 +332,11 @@ func (controller *ProxyController) setHeaders(c *gin.Context, acls *model.App) {
 		c.Header(key, value)
 	}
 
-	basicPassword := utils.GetSecret(acls.Response.BasicAuth.Password, acls.Response.BasicAuth.PasswordFile)
+	basicPassword, err := utils.GetSecret(acls.Response.BasicAuth.Password, acls.Response.BasicAuth.PasswordFile)
+
+	if err != nil {
+		controller.log.App.Error().Err(err).Msg("Failed to load basic auth password from file, basic auth header will not be set")
+	}
 
 	if acls.Response.BasicAuth.Username != "" && basicPassword != "" {
 		controller.log.App.Debug().Msg("Setting basic auth header for response")
