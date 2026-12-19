@@ -576,6 +576,8 @@ func (controller *OIDCController) token(c *gin.Context) {
 		ClientSecret: req.ClientSecret,
 	}
 
+	usedBasicAuth := false
+
 	// If it fails, we try basic auth
 	if creds.ClientID == "" || creds.ClientSecret == "" {
 		controller.log.App.Debug().Msg("Client credentials not found in form, trying basic auth")
@@ -593,17 +595,33 @@ func (controller *OIDCController) token(c *gin.Context) {
 
 		creds.ClientID = clientId
 		creds.ClientSecret = clientSecret
+		usedBasicAuth = true
 	}
 
 	// END - we don't support other authentication methods
+
+	// RFC 6749 section 5.2: a client that attempted client_secret_basic
+	// gets a 401 with a WWW-Authenticate challenge when authentication
+	// fails, form-based failures keep the plain 400 response
+	invalidClient := func() {
+		if usedBasicAuth {
+			c.Header("www-authenticate", `Basic realm="Tinyauth OIDC Token Endpoint"`)
+			c.JSON(401, gin.H{
+				"error": "invalid_client",
+			})
+			return
+		}
+
+		c.JSON(400, gin.H{
+			"error": "invalid_client",
+		})
+	}
 
 	client, ok := controller.oidc.GetClient(creds.ClientID)
 
 	if !ok {
 		controller.log.App.Warn().Str("clientId", creds.ClientID).Msg("Client not found")
-		c.JSON(400, gin.H{
-			"error": "invalid_client",
-		})
+		invalidClient()
 		return
 	}
 
@@ -611,9 +629,7 @@ func (controller *OIDCController) token(c *gin.Context) {
 	providedSecretHash := sha256.Sum256([]byte(creds.ClientSecret))
 	if subtle.ConstantTimeCompare(clientSecretHash[:], providedSecretHash[:]) != 1 {
 		controller.log.App.Warn().Str("clientId", creds.ClientID).Msg("Invalid client secret")
-		c.JSON(400, gin.H{
-			"error": "invalid_client",
-		})
+		invalidClient()
 		return
 	}
 

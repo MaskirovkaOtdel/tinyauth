@@ -922,6 +922,38 @@ func TestOIDCController(t *testing.T) {
 			},
 		},
 		{
+			description: "Token returns 401 and a challenge when basic auth uses a wrong secret",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				form := url.Values{}
+				form.Set("grant_type", "authorization_code")
+
+				req := httptest.NewRequest("POST", "/api/oidc/token", strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.SetBasicAuth("some-client-id", "wrong-secret")
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+				assert.Contains(t, recorder.Body.String(), "invalid_client")
+				assert.NotEmpty(t, recorder.Header().Get("www-authenticate"))
+			},
+		},
+		{
+			description: "Token returns 401 and a challenge when basic auth names an unknown client",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				form := url.Values{}
+				form.Set("grant_type", "authorization_code")
+
+				req := httptest.NewRequest("POST", "/api/oidc/token", strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.SetBasicAuth("unknown-client", "whatever")
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+				assert.Contains(t, recorder.Body.String(), "invalid_client")
+				assert.NotEmpty(t, recorder.Header().Get("www-authenticate"))
+			},
+		},
+		{
 			description: "Token returns 400 when the authorization code is unknown",
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				form := url.Values{}
