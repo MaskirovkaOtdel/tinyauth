@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -385,6 +386,25 @@ type CreateCookieParams struct {
 	ExpiresAt time.Time
 }
 
+// secureCookie reports whether cookies must carry the Secure attribute. It
+// is true when the operator opted in via config, or when the app URL uses
+// https, since a deployment reachable over https must never send its session
+// cookie over plain http. Plain http deployments are left unchanged so local
+// and internal setups keep working without the opt-in.
+func (auth *AuthService) secureCookie() bool {
+	if auth.config.Auth.SecureCookie {
+		return true
+	}
+
+	appURL, err := url.Parse(auth.runtime.AppURL)
+
+	if err != nil {
+		return false
+	}
+
+	return appURL.Scheme == "https"
+}
+
 func (auth *AuthService) CreateCookie(args CreateCookieParams) *http.Cookie {
 	domain := auth.runtime.CookieDomain
 
@@ -399,7 +419,7 @@ func (auth *AuthService) CreateCookie(args CreateCookieParams) *http.Cookie {
 		Domain:   domain,
 		Expires:  args.ExpiresAt,
 		MaxAge:   int(time.Until(args.ExpiresAt).Seconds()),
-		Secure:   auth.config.Auth.SecureCookie,
+		Secure:   auth.secureCookie(),
 		HttpOnly: true,
 		// We want lax for both forward-auth and OAuth
 		SameSite: http.SameSiteLaxMode,
