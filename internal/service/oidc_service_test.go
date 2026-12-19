@@ -661,3 +661,70 @@ func TestOIDCService_ConsentIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestOIDCService_GetPrompt(t *testing.T) {
+	svc := &OIDCService{}
+
+	tests := []struct {
+		description string
+		prompt      string
+		expected    []OIDCPrompt
+		wantErr     bool
+	}{
+		{
+			description: "empty prompt returns no prompts",
+			prompt:      "",
+			expected:    []OIDCPrompt{},
+		},
+		{
+			description: "login prompt",
+			prompt:      "login",
+			expected:    []OIDCPrompt{OIDCPromptLogin},
+		},
+		{
+			description: "none prompt",
+			prompt:      "none",
+			expected:    []OIDCPrompt{OIDCPromptNone},
+		},
+		{
+			description: "none combined with login is parsed so the caller can reject the combination",
+			prompt:      "none login",
+			expected:    []OIDCPrompt{OIDCPromptNone, OIDCPromptLogin},
+		},
+		{
+			description: "none combined with an unsupported value is rejected",
+			prompt:      "none consent",
+			wantErr:     true,
+		},
+		{
+			description: "unsupported prompt value is rejected",
+			prompt:      "consent",
+			wantErr:     true,
+		},
+		{
+			description: "select_account is rejected",
+			prompt:      "select_account",
+			wantErr:     true,
+		},
+		{
+			description: "misspelled prompt value is rejected",
+			prompt:      "logn",
+			wantErr:     true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.description, func(t *testing.T) {
+			prompts, err := svc.GetPrompt(test.prompt)
+
+			if test.wantErr {
+				require.Error(t, err)
+				assert.Nil(t, prompts)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, prompts)
+		})
+	}
+}

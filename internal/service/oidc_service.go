@@ -1104,22 +1104,22 @@ func (service *OIDCService) DecodeAuthorizeJWT(tokenString string) (*AuthorizeRe
 	}, nil
 }
 
-func (service *OIDCService) GetPrompt(prompt string) []OIDCPrompt {
+func (service *OIDCService) GetPrompt(prompt string) ([]OIDCPrompt, error) {
 	if prompt == "" {
-		return []OIDCPrompt{}
+		return []OIDCPrompt{}, nil
 	}
 
-	parsedPromps := make([]OIDCPrompt, 0)
+	parsedPrompts := make([]OIDCPrompt, 0)
 	prompts := strings.SplitSeq(prompt, " ")
 
 	for p := range prompts {
 		if !slices.Contains(SupportedPrompts, p) {
-			continue
+			return nil, fmt.Errorf("unsupported prompt value: %s", p)
 		}
-		parsedPromps = append(parsedPromps, OIDCPrompt(p))
+		parsedPrompts = append(parsedPrompts, OIDCPrompt(p))
 	}
 
-	return parsedPromps
+	return parsedPrompts, nil
 }
 
 func (service *OIDCService) consentParams(ctx context.Context, userContext model.UserContext, clientID string) (repository.GetOIDCConsentByIdentityAndClientIDParams, error) {

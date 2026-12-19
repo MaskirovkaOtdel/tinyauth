@@ -189,7 +189,19 @@ func (controller *OIDCController) authorize(c *gin.Context) {
 		return
 	}
 
-	prompts := controller.oidc.GetPrompt(req.Prompt)
+	prompts, err := controller.oidc.GetPrompt(req.Prompt)
+
+	if err != nil {
+		controller.authorizeError(c, authorizeErrorParams{
+			err:           err,
+			reason:        "Invalid prompt",
+			reasonPublic:  "The prompt parameters are invalid",
+			callback:      req.RedirectURI,
+			callbackError: "invalid_request",
+			state:         req.State,
+		})
+		return
+	}
 
 	if slices.Contains(prompts, service.OIDCPromptNone) && len(prompts) > 1 {
 		controller.authorizeError(c, authorizeErrorParams{

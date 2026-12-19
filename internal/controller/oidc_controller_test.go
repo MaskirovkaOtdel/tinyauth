@@ -179,6 +179,48 @@ func TestOIDCController(t *testing.T) {
 			},
 		},
 		{
+			description: "Authorize redirects to callback with invalid_request when prompt combines none with an unsupported value",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				q := url.Values{}
+				q.Set("scope", "openid")
+				q.Set("response_type", "code")
+				q.Set("client_id", "some-client-id")
+				q.Set("redirect_uri", "https://test.example.com/callback")
+				q.Set("state", "state-123")
+				q.Set("prompt", "none consent")
+
+				req := httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusFound, recorder.Code)
+				location := recorder.Header().Get("Location")
+				assert.True(t, strings.HasPrefix(location, "https://test.example.com/callback?"))
+				assert.Contains(t, location, "error=invalid_request")
+				assert.Contains(t, location, "state=state-123")
+			},
+		},
+		{
+			description: "Authorize redirects to callback with invalid_request when prompt contains an unknown value",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				q := url.Values{}
+				q.Set("scope", "openid")
+				q.Set("response_type", "code")
+				q.Set("client_id", "some-client-id")
+				q.Set("redirect_uri", "https://test.example.com/callback")
+				q.Set("state", "state-123")
+				q.Set("prompt", "logn")
+
+				req := httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusFound, recorder.Code)
+				location := recorder.Header().Get("Location")
+				assert.True(t, strings.HasPrefix(location, "https://test.example.com/callback?"))
+				assert.Contains(t, location, "error=invalid_request")
+				assert.Contains(t, location, "state=state-123")
+			},
+		},
+		{
 			description: "Authorize redirects to consent screen on a valid request",
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				q := url.Values{}
