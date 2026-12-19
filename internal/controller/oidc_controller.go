@@ -20,6 +20,7 @@ import (
 	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/service"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
+	"github.com/tinyauthapp/tinyauth/pkg/cache"
 )
 
 type authorizeErrorParams struct {
@@ -595,12 +596,59 @@ func (controller *OIDCController) token(c *gin.Context) {
 		return
 	}
 
-	clientSecretHash := sha256.Sum256([]byte(client.ClientSecret))
-	providedSecretHash := sha256.Sum256([]byte(creds.ClientSecret))
-	if subtle.ConstantTimeCompare(clientSecretHash[:], providedSecretHash[:]) != 1 {
-		controller.log.App.Warn().Str("clientId", creds.ClientID).Msg("Invalid client secret")
-		c.JSON(400, gin.H{
-			"error": "invalid_client",
+	// Authenticate the client. Both client_secret_basic and client_secret_post
+	// converge on creds above, so failed attempts are counted here, at the
+	// secret comparison, for both methods. Unknown clients returned earlier
+	// and are never counted: there is no secret to guess for them and their
+	// IDs are attacker-chosen, so counting them would only fill the cache.
+	err = controller.oidc.WithClientAuthAttempt(creds.ClientID, func(actions cache.CacheStoreActions[service.LoginAttempt]) error {
+		locked, until := controller.oidc.IsClientLocked(creds.ClientID, actions)
+
+		if locked {
+			return service.ClientLockedError{
+				Until: *until,
+			}
+		}
+
+		clientSecretHash := sha256.Sum256([]byte(client.ClientSecret))
+		providedSecretHash := sha256.Sum256([]byte(creds.ClientSecret))
+
+		if subtle.ConstantTimeCompare(clientSecretHash[:], providedSecretHash[:]) != 1 {
+			controller.oidc.RecordClientAuthAttempt(creds.ClientID, false, actions)
+			return service.ErrInvalidClientSecret
+		}
+
+		controller.oidc.RecordClientAuthAttempt(creds.ClientID, true, actions)
+		return nil
+	})
+
+	if err != nil {
+		if locked, ok := errors.AsType[service.ClientLockedError](err); ok {
+			controller.log.App.Warn().Str("clientId", creds.ClientID).Msg("Client is locked due to too many failed authentication attempts")
+
+			retryAfter := int(time.Until(locked.Until).Seconds())
+			if retryAfter < 1 {
+				retryAfter = 1
+			}
+
+			c.Header("retry-after", strconv.Itoa(retryAfter))
+			c.JSON(429, gin.H{
+				"error": "invalid_client",
+			})
+			return
+		}
+
+		if errors.Is(err, service.ErrInvalidClientSecret) {
+			controller.log.App.Warn().Str("clientId", creds.ClientID).Msg("Invalid client secret")
+			c.JSON(400, gin.H{
+				"error": "invalid_client",
+			})
+			return
+		}
+
+		controller.log.App.Error().Err(err).Str("clientId", creds.ClientID).Msg("Failed to authenticate client")
+		c.JSON(500, gin.H{
+			"error": "server_error",
 		})
 		return
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
+	"github.com/tinyauthapp/tinyauth/pkg/cache"
 )
 
 func TestOIDCService_DecodeIDToken(t *testing.T) {
@@ -659,4 +660,98 @@ func TestOIDCService_ConsentIdentity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOIDCService_ClientAuthThrottling(t *testing.T) {
+	log := logger.NewLogger().WithTestConfig()
+	log.Init()
+
+	cfg, _ := test.CreateTestConfigs(t)
+
+	newService := func(config *model.Config) *OIDCService {
+		svc := &OIDCService{
+			log:    log,
+			config: config,
+		}
+		svc.caches.clientAuth = cache.NewCacheStore[LoginAttempt](256)
+		return svc
+	}
+
+	record := func(svc *OIDCService, clientID string, success bool, times int) {
+		err := svc.WithClientAuthAttempt(clientID, func(actions cache.CacheStoreActions[LoginAttempt]) error {
+			for range times {
+				svc.RecordClientAuthAttempt(clientID, success, actions)
+			}
+			return nil
+		})
+		require.NoError(t, err)
+	}
+
+	locked := func(svc *OIDCService, clientID string) (bool, *time.Time) {
+		var isLocked bool
+		var until *time.Time
+
+		err := svc.WithClientAuthAttempt(clientID, func(actions cache.CacheStoreActions[LoginAttempt]) error {
+			isLocked, until = svc.IsClientLocked(clientID, actions)
+			return nil
+		})
+		require.NoError(t, err)
+
+		return isLocked, until
+	}
+
+	svc := newService(&cfg)
+
+	t.Run("failures below the threshold do not lock the client", func(t *testing.T) {
+		record(svc, "client-below-threshold", false, cfg.Auth.LoginMaxRetries-1)
+
+		isLocked, _ := locked(svc, "client-below-threshold")
+		assert.False(t, isLocked)
+	})
+
+	t.Run("reaching the threshold locks the client for the login timeout", func(t *testing.T) {
+		record(svc, "client-locked", false, cfg.Auth.LoginMaxRetries)
+
+		isLocked, until := locked(svc, "client-locked")
+		require.True(t, isLocked)
+		require.NotNil(t, until)
+		assert.True(t, until.After(time.Now()))
+		assert.True(t, until.Before(time.Now().Add(time.Duration(cfg.Auth.LoginTimeout)*time.Second)))
+	})
+
+	t.Run("a successful attempt resets the failure count", func(t *testing.T) {
+		record(svc, "client-reset", false, cfg.Auth.LoginMaxRetries-1)
+		record(svc, "client-reset", true, 1)
+		record(svc, "client-reset", false, cfg.Auth.LoginMaxRetries-1)
+
+		isLocked, _ := locked(svc, "client-reset")
+		assert.False(t, isLocked)
+	})
+
+	t.Run("an expired lock no longer locks the client", func(t *testing.T) {
+		err := svc.WithClientAuthAttempt("client-expired", func(actions cache.CacheStoreActions[LoginAttempt]) error {
+			actions.Set("client-expired", LoginAttempt{
+				FailedAttempts: cfg.Auth.LoginMaxRetries,
+				LastAttempt:    time.Now().Add(-time.Hour),
+				LockedUntil:    time.Now().Add(-time.Minute),
+			}, time.Minute)
+			return nil
+		})
+		require.NoError(t, err)
+
+		isLocked, _ := locked(svc, "client-expired")
+		assert.False(t, isLocked)
+	})
+
+	t.Run("attempts are not counted when rate limiting is disabled", func(t *testing.T) {
+		disabledCfg := cfg
+		disabledCfg.Auth.LoginMaxRetries = 0
+
+		disabledSvc := newService(&disabledCfg)
+
+		record(disabledSvc, "client-disabled", false, cfg.Auth.LoginMaxRetries+5)
+
+		isLocked, _ := locked(disabledSvc, "client-disabled")
+		assert.False(t, isLocked)
+	})
 }

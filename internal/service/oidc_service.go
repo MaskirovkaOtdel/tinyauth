@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -40,11 +41,20 @@ var (
 )
 
 var (
-	ErrTokenNotFound = errors.New("token_not_found")
-	ErrTokenExpired  = errors.New("token_expired")
-	ErrInvalidClient = errors.New("invalid_client")
-	ErrOIDCBasicAuth = errors.New("basic auth is not supported for OIDC user authorization")
+	ErrTokenNotFound       = errors.New("token_not_found")
+	ErrTokenExpired        = errors.New("token_expired")
+	ErrInvalidClient       = errors.New("invalid_client")
+	ErrInvalidClientSecret = errors.New("invalid client secret")
+	ErrOIDCBasicAuth       = errors.New("basic auth is not supported for OIDC user authorization")
 )
+
+type ClientLockedError struct {
+	Until time.Time
+}
+
+func (e ClientLockedError) Error() string {
+	return fmt.Sprintf("client locked until %s", e.Until.Format(time.RFC3339))
+}
 
 type OIDCPrompt string
 
@@ -163,9 +173,10 @@ type OIDCService struct {
 	issuer     string
 
 	caches struct {
-		code      *cache.CacheStore[AuthorizeCodeEntry]
-		usedCode  *cache.CacheStore[UsedCodeEntry]
-		authorize *cache.CacheStore[AuthorizeRequest]
+		code       *cache.CacheStore[AuthorizeCodeEntry]
+		usedCode   *cache.CacheStore[UsedCodeEntry]
+		authorize  *cache.CacheStore[AuthorizeRequest]
+		clientAuth *cache.CacheStore[LoginAttempt]
 	}
 
 	mus struct {
@@ -356,10 +367,12 @@ func NewOIDCService(i OIDCServiceInput) (*OIDCService, error) {
 	codeCache := cache.NewCacheStore[AuthorizeCodeEntry](256)
 	usedCode := cache.NewCacheStore[UsedCodeEntry](256)
 	authorize := cache.NewCacheStore[AuthorizeRequest](256)
+	clientAuth := cache.NewCacheStore[LoginAttempt](service.calculateClientLockdownLimit())
 
 	service.caches.code = codeCache
 	service.caches.usedCode = usedCode
 	service.caches.authorize = authorize
+	service.caches.clientAuth = clientAuth
 
 	// Start cache cleanup routine
 	i.Ding.Go(func(ctx context.Context) {
@@ -372,6 +385,7 @@ func NewOIDCService(i OIDCServiceInput) (*OIDCService, error) {
 				service.caches.code.Sweep()
 				service.caches.usedCode.Sweep()
 				service.caches.authorize.Sweep()
+				service.caches.clientAuth.Sweep()
 			case <-ctx.Done():
 				return
 			}
@@ -388,6 +402,103 @@ func (service *OIDCService) GetIssuer() string {
 func (service *OIDCService) GetClient(id string) (model.OIDCClientConfig, bool) {
 	client, ok := service.clients[id]
 	return client, ok
+}
+
+// Client authentication rate limiting, mirrors the user login lockout in
+// AuthService and reuses its thresholds (Auth.LoginMaxRetries attempts per
+// Auth.LoginTimeout window). Attempts are tracked in a dedicated cache so
+// client IDs can never collide with usernames in the login cache.
+
+func (service *OIDCService) IsClientLocked(clientID string, actions cache.CacheStoreActions[LoginAttempt]) (bool, *time.Time) {
+	if !service.clientAuthRateLimitEnabled() {
+		return false, nil
+	}
+
+	attempt, exists := actions.Get(clientID)
+	if !exists {
+		return false, nil
+	}
+
+	if attempt.LockedUntil.After(time.Now()) {
+		return true, &attempt.LockedUntil
+	}
+
+	return false, nil
+}
+
+func (service *OIDCService) RecordClientAuthAttempt(clientID string, success bool, actions cache.CacheStoreActions[LoginAttempt]) {
+	if !service.clientAuthRateLimitEnabled() {
+		return
+	}
+
+	entry, ok := actions.Get(clientID)
+
+	if !ok {
+		attempt := LoginAttempt{
+			LastAttempt: time.Now(),
+		}
+		if !success {
+			attempt.FailedAttempts = 1
+			if attempt.FailedAttempts >= service.config.Auth.LoginMaxRetries {
+				attempt.LockedUntil = time.Now().Add(time.Duration(service.config.Auth.LoginTimeout) * time.Second)
+				service.log.App.Warn().Str("clientId", clientID).Int("failed_attempts", attempt.FailedAttempts).Msg("Client locked due to too many failed authentication attempts")
+			}
+		}
+		actions.Set(clientID, attempt, time.Duration(service.config.Auth.LoginTimeout)*time.Second)
+		return
+	}
+
+	entry.LastAttempt = time.Now()
+
+	if success {
+		entry.FailedAttempts = 0
+		entry.LockedUntil = time.Time{}
+	} else {
+		entry.FailedAttempts++
+
+		if entry.FailedAttempts >= service.config.Auth.LoginMaxRetries {
+			entry.LockedUntil = time.Now().Add(time.Duration(service.config.Auth.LoginTimeout) * time.Second)
+			service.log.App.Warn().Str("clientId", clientID).Int("failed_attempts", entry.FailedAttempts).Msg("Client locked due to too many failed authentication attempts")
+		}
+	}
+
+	actions.Set(clientID, entry, time.Duration(service.config.Auth.LoginTimeout)*time.Second)
+}
+
+func (service *OIDCService) WithClientAuthAttempt(clientID string, f func(actions cache.CacheStoreActions[LoginAttempt]) error) error {
+	var err error
+	service.caches.clientAuth.WithKeyedLock(clientID, func(actions cache.CacheStoreActions[LoginAttempt]) {
+		err = f(actions)
+	})
+	return err
+}
+
+func (service *OIDCService) clientAuthRateLimitEnabled() bool {
+	return service.config.Auth.LoginMaxRetries > 0 && service.config.Auth.LoginTimeout > 0
+}
+
+func (service *OIDCService) calculateClientLockdownLimit() int {
+	limit := len(service.clients) * service.config.Auth.LoginMaxRetries
+
+	jitter, err := rand.Int(rand.Reader, big.NewInt(64))
+
+	if err != nil {
+		service.log.App.Warn().Err(err).Msg("Failed to generate jitter for client lockdown limit")
+	} else {
+		limit += int(jitter.Int64())
+	}
+
+	if limit < 256 {
+		limit = 256
+	}
+
+	return limit
+}
+
+// Testing functions, not useful for anything else
+
+func (service *OIDCService) ClearClientAuthAttempts() {
+	service.caches.clientAuth.Clear()
 }
 
 func (service *OIDCService) ValidateAuthorizeParams(req AuthorizeRequest) error {

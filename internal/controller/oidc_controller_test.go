@@ -839,6 +839,123 @@ func TestOIDCController(t *testing.T) {
 			},
 		},
 		{
+			description: "Token returns 429 when the client is locked after repeated failed client_secret_post attempts",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				oidcService.ClearClientAuthAttempts()
+				defer oidcService.ClearClientAuthAttempts()
+
+				post := func(secret string) *httptest.ResponseRecorder {
+					form := url.Values{}
+					form.Set("grant_type", "authorization_code")
+					form.Set("client_id", "some-client-id")
+					form.Set("client_secret", secret)
+					form.Set("code", "unknown-code")
+					form.Set("redirect_uri", "https://test.example.com/callback")
+
+					req := httptest.NewRequest("POST", "/api/oidc/token", strings.NewReader(form.Encode()))
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+					rec := httptest.NewRecorder()
+					router.ServeHTTP(rec, req)
+					return rec
+				}
+
+				for range cfg.Auth.LoginMaxRetries {
+					rec := post("wrong-secret")
+					require.Equal(t, http.StatusBadRequest, rec.Code)
+					assert.Contains(t, rec.Body.String(), "invalid_client")
+				}
+
+				// Even the correct secret is rejected while the client is locked
+				rec := post("some-client-secret")
+				assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+				assert.Contains(t, rec.Body.String(), "invalid_client")
+				assert.NotEmpty(t, rec.Header().Get("retry-after"))
+			},
+		},
+		{
+			description: "Token returns 429 when the client is locked after repeated failed client_secret_basic attempts",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				oidcService.ClearClientAuthAttempts()
+				defer oidcService.ClearClientAuthAttempts()
+
+				post := func(secret string) *httptest.ResponseRecorder {
+					form := url.Values{}
+					form.Set("grant_type", "authorization_code")
+					form.Set("code", "unknown-code")
+					form.Set("redirect_uri", "https://test.example.com/callback")
+
+					req := httptest.NewRequest("POST", "/api/oidc/token", strings.NewReader(form.Encode()))
+					req.SetBasicAuth("some-client-id", secret)
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+					rec := httptest.NewRecorder()
+					router.ServeHTTP(rec, req)
+					return rec
+				}
+
+				for range cfg.Auth.LoginMaxRetries {
+					rec := post("wrong-secret")
+					require.Equal(t, http.StatusBadRequest, rec.Code)
+					assert.Contains(t, rec.Body.String(), "invalid_client")
+				}
+
+				// Even the correct secret is rejected while the client is locked
+				rec := post("some-client-secret")
+				assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+				assert.Contains(t, rec.Body.String(), "invalid_client")
+				assert.NotEmpty(t, rec.Header().Get("retry-after"))
+			},
+		},
+		{
+			description: "Token resets the failed client authentication count after a successful authentication",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				oidcService.ClearClientAuthAttempts()
+				defer oidcService.ClearClientAuthAttempts()
+
+				post := func(secret string) *httptest.ResponseRecorder {
+					form := url.Values{}
+					form.Set("grant_type", "authorization_code")
+					form.Set("client_id", "some-client-id")
+					form.Set("client_secret", secret)
+					form.Set("code", "unknown-code")
+					form.Set("redirect_uri", "https://test.example.com/callback")
+
+					req := httptest.NewRequest("POST", "/api/oidc/token", strings.NewReader(form.Encode()))
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+					rec := httptest.NewRecorder()
+					router.ServeHTTP(rec, req)
+					return rec
+				}
+
+				// Fail one attempt short of the lockout threshold
+				for range cfg.Auth.LoginMaxRetries - 1 {
+					rec := post("wrong-secret")
+					require.Equal(t, http.StatusBadRequest, rec.Code)
+					assert.Contains(t, rec.Body.String(), "invalid_client")
+				}
+
+				// The correct secret passes client authentication and only
+				// fails later on the unknown authorization code
+				rec := post("some-client-secret")
+				require.Equal(t, http.StatusBadRequest, rec.Code)
+				assert.Contains(t, rec.Body.String(), "invalid_grant")
+
+				// The success reset the counter, so another round of failures
+				// below the threshold still does not lock the client
+				for range cfg.Auth.LoginMaxRetries - 1 {
+					rec := post("wrong-secret")
+					require.Equal(t, http.StatusBadRequest, rec.Code)
+					assert.Contains(t, rec.Body.String(), "invalid_client")
+				}
+
+				rec = post("some-client-secret")
+				require.Equal(t, http.StatusBadRequest, rec.Code)
+				assert.Contains(t, rec.Body.String(), "invalid_grant")
+			},
+		},
+		{
 			description: "Token returns 400 when the authorization code is unknown",
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				form := url.Values{}
