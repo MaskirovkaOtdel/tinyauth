@@ -63,6 +63,10 @@ COPY --from=builder /tinyauth/tinyauth ./
 # Since it's distroless, we need to copy the data directory from the builder stage
 COPY --from=builder /data /data
 
+# Copy the user and group created in the builder stage so the runner can switch to it
+COPY --from=builder /etc/passwd /etc/passwd
+COPY --from=builder /etc/group /etc/group
+
 EXPOSE 3000
 
 VOLUME ["/data"]
@@ -73,5 +77,8 @@ ENV RUNTIME_ENV=docker
 ENV PATH=$PATH:/tinyauth
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 CMD ["tinyauth", "healthcheck"]
+
+# Run as the non-root user created in the builder stage
+USER tinyauth
 
 ENTRYPOINT ["tinyauth"]

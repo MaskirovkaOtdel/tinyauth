@@ -71,4 +71,7 @@ ENV PATH=$PATH:/tinyauth
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 CMD ["tinyauth", "healthcheck"]
 
+# Run as the non-root user created above
+USER tinyauth
+
 ENTRYPOINT ["tinyauth"]
