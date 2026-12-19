@@ -152,43 +152,71 @@ func (s *TailscaleService) buildAuthorizationHeader() string {
 }
 
 func (s *TailscaleService) getDeviceList() (*tailscaleAPIDevices, bool, error) {
-	cached, ok := s.caches.devices.Get("devices")
+	var devices *tailscaleAPIDevices
+	var cacheHit bool
+	var err error
 
-	if ok {
-		return &cached, true, nil
-	}
+	// Hold the per-key lock across the check, fetch and set so concurrent
+	// callers on a cache miss collapse into a single upstream request
+	// instead of each firing their own. Callers that lose the race find
+	// the entry cached once they acquire the lock.
+	s.caches.devices.WithKeyedLock("devices", func(actions cache.CacheStoreActions[tailscaleAPIDevices]) {
+		cached, ok := actions.Get("devices")
 
-	devices, err := simpleReq[tailscaleAPIDevices](s.client, s.ctx, s.urls.devices, map[string]string{
-		"Authorization": s.buildAuthorizationHeader(),
+		if ok {
+			devices = &cached
+			cacheHit = true
+			return
+		}
+
+		fetched, fetchErr := simpleReq[tailscaleAPIDevices](s.client, s.ctx, s.urls.devices, map[string]string{
+			"Authorization": s.buildAuthorizationHeader(),
+		})
+
+		if fetchErr != nil {
+			err = fmt.Errorf("failed to get device list: %w", fetchErr)
+			return
+		}
+
+		actions.Set("devices", *fetched, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
+
+		devices = fetched
 	})
 
-	if err != nil {
-		return nil, false, fmt.Errorf("failed to get device list: %w", err)
-	}
-
-	s.caches.devices.Set("devices", *devices, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
-
-	return devices, false, nil
+	return devices, cacheHit, err
 }
 
 func (s *TailscaleService) getUsersList() (*tailscaleAPIUsers, bool, error) {
-	cached, ok := s.caches.users.Get("users")
+	var users *tailscaleAPIUsers
+	var cacheHit bool
+	var err error
 
-	if ok {
-		return &cached, true, nil
-	}
+	// Same singleflight discipline as getDeviceList: one upstream fetch
+	// per cache miss, no matter how many callers arrive together.
+	s.caches.users.WithKeyedLock("users", func(actions cache.CacheStoreActions[tailscaleAPIUsers]) {
+		cached, ok := actions.Get("users")
 
-	users, err := simpleReq[tailscaleAPIUsers](s.client, s.ctx, s.urls.users, map[string]string{
-		"Authorization": s.buildAuthorizationHeader(),
+		if ok {
+			users = &cached
+			cacheHit = true
+			return
+		}
+
+		fetched, fetchErr := simpleReq[tailscaleAPIUsers](s.client, s.ctx, s.urls.users, map[string]string{
+			"Authorization": s.buildAuthorizationHeader(),
+		})
+
+		if fetchErr != nil {
+			err = fmt.Errorf("failed to get user list: %w", fetchErr)
+			return
+		}
+
+		actions.Set("users", *fetched, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
+
+		users = fetched
 	})
 
-	if err != nil {
-		return nil, false, fmt.Errorf("failed to get user list: %w", err)
-	}
-
-	s.caches.users.Set("users", *users, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
-
-	return users, false, nil
+	return users, cacheHit, err
 }
 
 func (s *TailscaleService) Whois(addr string) (*TailscaleWhoisResponse, error) {
