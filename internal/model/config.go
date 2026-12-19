@@ -130,7 +130,7 @@ type Config struct {
 
 type DatabaseConfig struct {
 	Driver string `description:"The database driver to use. Valid values: sqlite, postgres, memory." yaml:"driver,omitempty"`
-	Path   string `description:"The path to the SQLite database file, or connection URL when driver is postgres." yaml:"path,omitempty"`
+	Path   string `description:"The path to the SQLite database file, or connection URL when driver is postgres. When RUNTIME_ENV=docker (set by the official Docker images), the default is /data/tinyauth.db." yaml:"path,omitempty"`
 }
 
 type AnalyticsConfig struct {
@@ -139,7 +139,7 @@ type AnalyticsConfig struct {
 
 type ResourcesConfig struct {
 	Enabled bool   `description:"Enable the resources server." yaml:"enabled,omitempty"`
-	Path    string `description:"The directory where resources are stored." yaml:"path,omitempty"`
+	Path    string `description:"The directory where resources are stored. When RUNTIME_ENV=docker (set by the official Docker images), the default is /data/resources." yaml:"path,omitempty"`
 }
 
 type ServerConfig struct {
@@ -205,9 +205,9 @@ type OAuthConfig struct {
 }
 
 type OIDCConfig struct {
-	LegacySubEnabled bool                        `description:"Enable legacy username-based OIDC subject identifiers for backwards compatibility." yaml:"legacySubEnabled,omitempty"`
-	PrivateKeyPath   string                      `description:"Path to the private key file, including file name." yaml:"privateKeyPath,omitempty"`
-	PublicKeyPath    string                      `description:"Path to the public key file, including file name." yaml:"publicKeyPath,omitempty"`
+	LegacySubEnabled bool                        `description:"Enable legacy username-based OIDC subject identifiers for backwards compatibility. This is insecure and will be removed in the next major release." yaml:"legacySubEnabled,omitempty"`
+	PrivateKeyPath   string                      `description:"Path to the private key file, including file name. When RUNTIME_ENV=docker (set by the official Docker images), the default is /data/oidc/key.pem." yaml:"privateKeyPath,omitempty"`
+	PublicKeyPath    string                      `description:"Path to the public key file, including file name. When RUNTIME_ENV=docker (set by the official Docker images), the default is /data/oidc/key.pub." yaml:"publicKeyPath,omitempty"`
 	Clients          map[string]OIDCClientConfig `description:"OIDC clients configuration." yaml:"clients,omitempty"`
 }
 
