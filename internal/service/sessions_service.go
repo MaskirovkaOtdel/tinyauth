@@ -124,7 +124,9 @@ func (s *SessionsService) Refresh(ctx context.Context, uuid string) (repository.
 	}
 
 	if expiresAt-now <= refreshThreshold {
-		expiresAt = s.capExpiry(session.CreatedAt, expiresAt+refreshThreshold)
+		// Renew for a full session lifetime from now so that active users
+		// stay signed in instead of only gaining one threshold of extra time
+		expiresAt = s.capExpiry(session.CreatedAt, now+int64(s.config.Auth.SessionExpiry))
 	}
 	if expiresAt == session.ExpiresAt {
 		return session, nil

@@ -262,6 +262,7 @@ func TestSessionsService_Refresh(t *testing.T) {
 		age         time.Duration
 		remaining   time.Duration
 		extension   time.Duration
+		sliding     bool
 		missing     bool
 		expectErr   error
 	}
@@ -278,7 +279,7 @@ func TestSessionsService_Refresh(t *testing.T) {
 			expiry:      24 * time.Hour,
 			age:         7 * 24 * time.Hour,
 			remaining:   30 * time.Minute,
-			extension:   time.Hour,
+			sliding:     true,
 		},
 		{
 			description: "outside short window",
@@ -291,14 +292,14 @@ func TestSessionsService_Refresh(t *testing.T) {
 			expiry:      30 * time.Minute,
 			age:         20 * time.Minute,
 			remaining:   10 * time.Minute,
-			extension:   15 * time.Minute,
+			sliding:     true,
 		},
 		{
 			description: "one-hour expiry",
 			expiry:      time.Hour,
 			age:         40 * time.Minute,
 			remaining:   20 * time.Minute,
-			extension:   30 * time.Minute,
+			sliding:     true,
 		},
 		{
 			description: "below lifetime cap",
@@ -306,7 +307,7 @@ func TestSessionsService_Refresh(t *testing.T) {
 			maxLifetime: 4 * time.Hour,
 			age:         2 * time.Hour,
 			remaining:   30 * time.Minute,
-			extension:   time.Hour,
+			extension:   90 * time.Minute,
 		},
 		{
 			description: "capped at lifetime",
@@ -357,6 +358,7 @@ func TestSessionsService_Refresh(t *testing.T) {
 				original = f.seedSession(t, t.Name(), tc.age, tc.remaining, `{"local":{"totp_pending":false}}`)
 			}
 
+			before := time.Now().Unix()
 			session, err := f.service.Refresh(t.Context(), t.Name())
 
 			if tc.expectErr != nil {
@@ -367,13 +369,22 @@ func TestSessionsService_Refresh(t *testing.T) {
 
 			require.NoError(t, err)
 
+			stored, err := f.store.GetSessionByUUID(t.Context(), original.UUID)
+			require.NoError(t, err)
+			assert.Equal(t, session, stored)
+
+			if tc.sliding {
+				// A renewed session expires one full session lifetime after
+				// the refresh, not one threshold after its previous expiry
+				lifetime := int64(tc.expiry / time.Second)
+				assert.GreaterOrEqual(t, session.ExpiresAt, before+lifetime)
+				assert.LessOrEqual(t, session.ExpiresAt, time.Now().Unix()+lifetime)
+				return
+			}
+
 			expect := original
 			expect.ExpiresAt += int64(tc.extension / time.Second)
 			assert.Equal(t, expect, session)
-
-			stored, err := f.store.GetSessionByUUID(t.Context(), original.UUID)
-			require.NoError(t, err)
-			assert.Equal(t, expect, stored)
 		})
 	}
 }

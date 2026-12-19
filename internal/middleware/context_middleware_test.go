@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tinyauthapp/tinyauth/internal/model"
+	"github.com/tinyauthapp/tinyauth/internal/repository"
 	"github.com/tinyauthapp/tinyauth/internal/service"
 	"github.com/tinyauthapp/tinyauth/internal/test"
 	"github.com/tinyauthapp/tinyauth/internal/utils"
@@ -37,6 +38,7 @@ func TestContextMiddleware(t *testing.T) {
 		cfg         *model.Config
 		identitySvc *service.IdentityService
 		sessionsSvc *service.SessionsService
+		store       repository.Store
 	}
 
 	seedSession := func(t *testing.T, args runArgs, ctx model.UserContext) string {
@@ -110,6 +112,60 @@ func TestContextMiddleware(t *testing.T) {
 				assert.Equal(t, "testuser@example.com", userCtx.GetEmail())
 				assert.True(t, userCtx.Authenticated)
 				require.NotNil(t, userCtx.Local)
+			},
+		},
+		{
+			description: "Session in renewal window is renewed from now and the cookie carries the new expiry",
+			run: func(t *testing.T, args runArgs) {
+				// use a one-hour session lifetime so the seeded session sits in the renewal window
+				args.cfg.Auth.SessionExpiry = 3600
+				defer func() { args.cfg.Auth.SessionExpiry = 10 }()
+
+				ident, err := args.identitySvc.Store(context.TODO(), service.StoreIdentityParams{
+					Username:       "testuser",
+					Email:          "testuser@example.com",
+					Name:           "Test User",
+					ProviderID:     "local",
+					ProviderType:   model.ProviderLocal,
+					ProviderUserID: "local:testuser",
+				})
+				require.NoError(t, err)
+
+				now := time.Now()
+				_, err = args.store.CreateSession(context.TODO(), repository.CreateSessionParams{
+					UUID:         "renewal-window-session",
+					IdentityUUID: ident.UUID,
+					ContextJSON:  `{"local":{"totp_pending":false}}`,
+					CreatedAt:    now.Add(-30 * time.Minute).Unix(),
+					ExpiresAt:    now.Add(10 * time.Minute).Unix(),
+				})
+				require.NoError(t, err)
+
+				req := httptest.NewRequest("GET", "/api/test", nil)
+				req.AddCookie(&http.Cookie{Name: "tinyauth-session", Value: "renewal-window-session"})
+
+				before := time.Now().Unix()
+				userCtx, recorder := args.do(req)
+
+				require.NotNil(t, userCtx)
+				assert.True(t, userCtx.Authenticated)
+
+				var cookie *http.Cookie
+				for _, c := range recorder.Result().Cookies() {
+					if c.Name == "tinyauth-session" {
+						cookie = c
+					}
+				}
+				require.NotNil(t, cookie)
+
+				// the renewed expiry is a full session lifetime from the request, not
+				// the ten minutes the session had left plus a threshold
+				assert.GreaterOrEqual(t, cookie.Expires.Unix(), before+3600)
+				assert.LessOrEqual(t, cookie.Expires.Unix(), time.Now().Unix()+3600)
+
+				stored, err := args.store.GetSessionByUUID(context.TODO(), "renewal-window-session")
+				require.NoError(t, err)
+				assert.Equal(t, stored.ExpiresAt, cookie.Expires.Unix())
 			},
 		},
 		{
@@ -373,6 +429,9 @@ func TestContextMiddleware(t *testing.T) {
 		Runtime:      &runtime,
 	})
 
+	store, err := storeFactory.ProvideStore()
+	require.NoError(t, err)
+
 	contextMiddleware := NewContextMiddleware(ContextMiddlewareInput{
 		Log:              log,
 		RuntimeConfig:    &runtime,
@@ -405,7 +464,7 @@ func TestContextMiddleware(t *testing.T) {
 				return captured, recorder
 			}
 
-			tc.run(tct, runArgs{do: do, sessionsSvc: sessionSvc, identitySvc: identitySvc, cfg: &cfg})
+			tc.run(tct, runArgs{do: do, sessionsSvc: sessionSvc, identitySvc: identitySvc, cfg: &cfg, store: store})
 		})
 	}
 
