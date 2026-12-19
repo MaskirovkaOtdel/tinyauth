@@ -352,10 +352,16 @@ func NewOIDCService(i OIDCServiceInput) (*OIDCService, error) {
 	// Start cleanup routine
 	i.Ding.Go(service.cleanupRoutine, ding.RingMinor)
 
-	// Create caches
+	// Create caches. Authorize tickets and OAuth flows are created by
+	// unauthenticated requests and codes are short-lived security state, so
+	// these caches fail closed when full: a flood of new entries must never
+	// evict another user's in-flight flow or a used-code marker.
 	codeCache := cache.NewCacheStore[AuthorizeCodeEntry](256)
+	codeCache.SetFailClosed(true)
 	usedCode := cache.NewCacheStore[UsedCodeEntry](256)
+	usedCode.SetFailClosed(true)
 	authorize := cache.NewCacheStore[AuthorizeRequest](256)
+	authorize.SetFailClosed(true)
 
 	service.caches.code = codeCache
 	service.caches.usedCode = usedCode

@@ -24,12 +24,13 @@ type keyedCacheMutex struct {
 }
 
 type CacheStore[T any] struct {
-	cache   map[string]cacheEntry[T]
-	order   []string
-	mu      sync.RWMutex
-	keyedMu sync.RWMutex
-	keyed   sync.Map
-	maxSize int
+	cache      map[string]cacheEntry[T]
+	order      []string
+	mu         sync.RWMutex
+	keyedMu    sync.RWMutex
+	keyed      sync.Map
+	maxSize    int
+	failClosed bool
 }
 
 func NewCacheStore[T any](maxSize int) *CacheStore[T] {
@@ -132,7 +133,19 @@ func (cs *CacheStore[T]) Update(key string, value T, ttl time.Duration) bool {
 func (cs *CacheStore[T]) setCallback(key string, value T, ttl time.Duration) {
 	if cs.maxSize > 0 {
 		if _, exists := cs.cache[key]; !exists && len(cs.cache) >= cs.maxSize {
-			cs.evictOne()
+			if cs.failClosed {
+				// Expired entries are already unreachable, so reclaim all of
+				// them before giving up space a live entry would have to lose.
+				cs.reapExpiredCallback()
+
+				// Every remaining entry is live: refuse the new entry rather
+				// than evicting one that is still in use.
+				if len(cs.cache) >= cs.maxSize {
+					return
+				}
+			} else {
+				cs.evictOne()
+			}
 		}
 	}
 
@@ -197,12 +210,17 @@ func (cs *CacheStore[T]) Delete(key string) {
 
 func (cs *CacheStore[T]) Sweep() {
 	cs.mu.Lock()
+	cs.reapExpiredCallback()
+	cs.mu.Unlock()
+}
+
+func (cs *CacheStore[T]) reapExpiredCallback() {
+	now := time.Now()
 	for key, entry := range cs.cache {
-		if entry.expiresAt != nil && time.Now().After(*entry.expiresAt) {
+		if entry.expiresAt != nil && now.After(*entry.expiresAt) {
 			cs.deleteCallback(key)
 		}
 	}
-	cs.mu.Unlock()
 }
 
 func (cs *CacheStore[T]) evictOne() bool {
@@ -261,4 +279,15 @@ func (cs *CacheStore[T]) GetMaxSize() int {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	return cs.maxSize
+}
+
+// SetFailClosed controls what happens when a bounded store is full and a new
+// key is inserted. By default a live entry is evicted to make room. A store
+// that fails closed reclaims its expired entries first and then refuses the
+// new entry when every slot still holds a live entry, so a burst of new
+// entries can never evict entries that are still in use.
+func (cs *CacheStore[T]) SetFailClosed(failClosed bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.failClosed = failClosed
 }

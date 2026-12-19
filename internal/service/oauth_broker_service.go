@@ -89,7 +89,10 @@ func NewOAuthBrokerService(i OAuthBrokerServiceInput) *OAuthBrokerService {
 		}
 	}
 
+	// Flows are created by unauthenticated requests, so the cache fails closed
+	// when full instead of evicting another user's in-flight flow.
 	service.caches.flows = cache.NewCacheStore[OAuthFlow](256)
+	service.caches.flows.SetFailClosed(true)
 
 	i.Ding.Go(func(ctx context.Context) {
 		ticker := time.NewTicker(1 * time.Minute)

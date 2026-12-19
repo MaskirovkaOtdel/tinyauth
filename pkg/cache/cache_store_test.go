@@ -442,3 +442,129 @@ func TestCacheStoreConcurrency(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestCacheStoreFailClosed(t *testing.T) {
+	// Every case uses a fail-closed cache with maxSize 2; the final Set in
+	// setup is the insertion that finds the cache full.
+	tests := []struct {
+		name     string
+		setup    func(cs *CacheStore[string])
+		present  []string
+		absent   []string
+		wantSize int
+	}{
+		{
+			name: "refuses a new entry instead of evicting a live one",
+			setup: func(cs *CacheStore[string]) {
+				cs.Set("first", "value", time.Minute)
+				cs.Set("second", "value", time.Minute)
+				cs.Set("third", "value", time.Minute)
+			},
+			present:  []string{"first", "second"},
+			absent:   []string{"third"},
+			wantSize: 2,
+		},
+		{
+			name: "reclaims an expired entry to make room",
+			setup: func(cs *CacheStore[string]) {
+				cs.Set("expired", "value", 10*time.Millisecond)
+				cs.Set("fresh", "value", time.Minute)
+				time.Sleep(20 * time.Millisecond)
+				cs.Set("new", "value", time.Minute)
+			},
+			present:  []string{"fresh", "new"},
+			absent:   []string{"expired"},
+			wantSize: 2,
+		},
+		{
+			name: "reclaims every expired entry, not just one",
+			setup: func(cs *CacheStore[string]) {
+				cs.Set("expired-one", "value", 10*time.Millisecond)
+				cs.Set("expired-two", "value", 10*time.Millisecond)
+				time.Sleep(20 * time.Millisecond)
+				cs.Set("new", "value", time.Minute)
+			},
+			present:  []string{"new"},
+			absent:   []string{"expired-one", "expired-two"},
+			wantSize: 1,
+		},
+		{
+			name: "overwriting an existing key still works when full",
+			setup: func(cs *CacheStore[string]) {
+				cs.Set("first", "value", time.Minute)
+				cs.Set("second", "value", time.Minute)
+				cs.Set("first", "updated", time.Minute)
+			},
+			present:  []string{"first", "second"},
+			wantSize: 2,
+		},
+		{
+			name: "accepts a refused entry once a live entry is deleted",
+			setup: func(cs *CacheStore[string]) {
+				cs.Set("first", "value", time.Minute)
+				cs.Set("second", "value", time.Minute)
+				cs.Set("third", "value", time.Minute)
+				cs.Delete("first")
+				cs.Set("third", "value", time.Minute)
+			},
+			present:  []string{"second", "third"},
+			absent:   []string{"first"},
+			wantSize: 2,
+		},
+		{
+			name: "keeps evicting when fail closed is disabled again",
+			setup: func(cs *CacheStore[string]) {
+				cs.SetFailClosed(false)
+				cs.Set("first", "value", time.Minute)
+				cs.Set("second", "value", time.Hour)
+				cs.Set("third", "value", time.Hour)
+			},
+			present:  []string{"second", "third"},
+			absent:   []string{"first"},
+			wantSize: 2,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cs := NewCacheStore[string](2)
+			cs.SetFailClosed(true)
+			tt.setup(cs)
+
+			for _, key := range tt.present {
+				_, ok := cs.Get(key)
+				assert.True(t, ok)
+			}
+			for _, key := range tt.absent {
+				_, ok := cs.Get(key)
+				assert.False(t, ok)
+			}
+			assert.Equal(t, tt.wantSize, cs.Size())
+		})
+	}
+}
+
+func TestCacheStoreFailClosedFlood(t *testing.T) {
+	// Mirror the production security caches: 256 live entries, then a flood
+	// of new entries several times the capacity. No live entry may be lost.
+	cs := NewCacheStore[string](256)
+	cs.SetFailClosed(true)
+
+	for i := range 256 {
+		cs.Set("victim-"+strconv.Itoa(i), "value", time.Minute)
+	}
+
+	for i := range 768 {
+		cs.Set("flood-"+strconv.Itoa(i), "value", time.Minute)
+	}
+
+	for i := range 256 {
+		_, ok := cs.Get("victim-" + strconv.Itoa(i))
+		assert.True(t, ok)
+	}
+	for i := range 768 {
+		_, ok := cs.Get("flood-" + strconv.Itoa(i))
+		assert.False(t, ok)
+	}
+	assert.Equal(t, 256, cs.Size())
+}
