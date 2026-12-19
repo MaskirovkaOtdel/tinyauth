@@ -81,7 +81,9 @@ type SkipConsentRequest struct {
 }
 
 type SkipConsentResponse struct {
-	SkipConsent bool `json:"skipConsent"`
+	SkipConsent bool     `json:"skipConsent"`
+	ClientName  string   `json:"clientName"`
+	Scopes      []string `json:"scopes"`
 }
 
 type AuthorizeScreenParams struct {
@@ -342,18 +344,28 @@ func (controller *OIDCController) skipConsent(c *gin.Context) {
 
 	controller.log.App.Debug().Str("client", authorizeReq.ClientID).Str("user", userContext.GetUsername()).Msg("User consented to OIDC")
 
-	if authorizeReq.Prompt == service.OIDCPromptLogin.String() {
-		c.JSON(200, SkipConsentResponse{
-			SkipConsent: false,
-		})
-		return
+	// The consent screen renders the client name and scopes from this
+	// response, resolved from the server-side ticket, so the values a
+	// user consents to cannot be spoofed through the authorize URL.
+	response := SkipConsentResponse{
+		SkipConsent: false,
+		Scopes:      strings.Fields(authorizeReq.Scope),
 	}
 
 	client, ok := controller.oidc.GetClient(authorizeReq.ClientID)
+
+	if ok {
+		response.ClientName = client.Name
+	}
+
+	if authorizeReq.Prompt == service.OIDCPromptLogin.String() {
+		c.JSON(200, response)
+		return
+	}
+
 	if ok && client.Trusted {
-		c.JSON(200, SkipConsentResponse{
-			SkipConsent: true,
-		})
+		response.SkipConsent = true
+		c.JSON(200, response)
 		return
 	}
 
@@ -363,22 +375,17 @@ func (controller *OIDCController) skipConsent(c *gin.Context) {
 		if err != nil {
 			controller.log.App.Warn().Err(err).Msg("Failed to get OIDC consent")
 		}
-		c.JSON(200, SkipConsentResponse{
-			SkipConsent: false,
-		})
+		c.JSON(200, response)
 		return
 	}
 
 	if !scopesGranted(consent.Scope, authorizeReq.Scope) {
-		c.JSON(200, SkipConsentResponse{
-			SkipConsent: false,
-		})
+		c.JSON(200, response)
 		return
 	}
 
-	c.JSON(200, SkipConsentResponse{
-		SkipConsent: true,
-	})
+	response.SkipConsent = true
+	c.JSON(200, response)
 }
 
 // The actual **internal** endpoint that actually creates the code and session.
