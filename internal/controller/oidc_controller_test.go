@@ -221,6 +221,47 @@ func TestOIDCController(t *testing.T) {
 			},
 		},
 		{
+			description: "Authorize redirects to callback with invalid_request when the response mode is not supported",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				q := url.Values{}
+				q.Set("scope", "openid")
+				q.Set("response_type", "code")
+				q.Set("response_mode", "form_post")
+				q.Set("client_id", "some-client-id")
+				q.Set("redirect_uri", "https://test.example.com/callback")
+				q.Set("state", "state-123")
+
+				req := httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusFound, recorder.Code)
+				location := recorder.Header().Get("Location")
+				assert.True(t, strings.HasPrefix(location, "https://test.example.com/callback?"))
+				assert.Contains(t, location, "error=invalid_request")
+				assert.Contains(t, location, "state=state-123")
+			},
+		},
+		{
+			description: "Authorize accepts an explicit query response mode",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				q := url.Values{}
+				q.Set("scope", "openid")
+				q.Set("response_type", "code")
+				q.Set("response_mode", "query")
+				q.Set("client_id", "some-client-id")
+				q.Set("redirect_uri", "https://test.example.com/callback")
+				q.Set("state", "state-123")
+
+				req := httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, http.StatusFound, recorder.Code)
+				location := recorder.Header().Get("Location")
+				assert.True(t, strings.HasPrefix(location, oidcService.GetIssuer()+"/oidc/authorize?"))
+				assert.Contains(t, location, "oidc_ticket=")
+			},
+		},
+		{
 			description: "Authorize redirects to consent screen on a valid request",
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				q := url.Values{}

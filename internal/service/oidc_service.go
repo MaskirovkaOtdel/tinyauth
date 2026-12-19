@@ -126,6 +126,7 @@ type TokenResponse struct {
 type AuthorizeRequest struct {
 	Scope               string `form:"scope" json:"scope" url:"scope"`
 	ResponseType        string `form:"response_type" json:"response_type" url:"response_type"`
+	ResponseMode        string `form:"response_mode" json:"response_mode" url:"response_mode"`
 	ClientID            string `form:"client_id" json:"client_id" url:"client_id"`
 	RedirectURI         string `form:"redirect_uri" json:"redirect_uri" url:"redirect_uri"`
 	State               string `form:"state" json:"state" url:"state"`
@@ -421,6 +422,13 @@ func (service *OIDCService) ValidateAuthorizeParams(req AuthorizeRequest) error 
 	// Response type
 	if !slices.Contains(SupportedResponseTypes, req.ResponseType) {
 		return errors.New("unsupported_response_type")
+	}
+
+	// Response mode: only the default query mode is implemented, any other
+	// requested mode must be rejected instead of silently delivering the
+	// code in the query string anyway
+	if req.ResponseMode != "" && req.ResponseMode != "query" {
+		return errors.New("invalid_request")
 	}
 
 	// PKCE code challenge method if set
