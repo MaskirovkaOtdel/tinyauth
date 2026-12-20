@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils"
 
 	"charm.land/huh/v2"
@@ -86,13 +87,24 @@ func verifyUserCmd() *cli.Command {
 			return fmt.Errorf("user, username, and password are required")
 		}
 
-		user, err := utils.ParseUser(tCfg.User)
+		// Parse the same way the server parses users entries, since a single
+		// entry may hold several comma-separated users.
+		parsedUsers, err := utils.ParseUserEntry(tCfg.User)
 
 		if err != nil {
 			return fmt.Errorf("failed to parse user: %w", err)
 		}
 
-		if user.Username != tCfg.Username {
+		var user *model.LocalUser
+
+		for i := range parsedUsers {
+			if parsedUsers[i].Username == tCfg.Username {
+				user = &parsedUsers[i]
+				break
+			}
+		}
+
+		if user == nil {
 			return fmt.Errorf("username is incorrect")
 		}
 

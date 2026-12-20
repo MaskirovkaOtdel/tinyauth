@@ -157,3 +157,138 @@ func TestParseUser(t *testing.T) {
 	_, err = utils.ParseUser("   :   :   ")
 	assert.ErrorContains(t, err, "invalid user format")
 }
+
+func TestParseUsersCommaSeparated(t *testing.T) {
+	hash1 := "$2a$10$Mz5xhkfSJUtPWkzCd/TdaePh9CaXc5QcGII5wIMPLSR46eTwma30G"
+	hash2 := "$2a$10$Nz5xhkfSJUtPWkzCd/TdaePh9CaXc5QcGII5wIMPLSR46eTwma30G"
+
+	noAttrs := map[string]model.UserAttributes{}
+
+	tests := []struct {
+		name    string
+		entry   string
+		want    []model.LocalUser
+		wantErr bool
+	}{
+		{
+			name:  "single user on a line",
+			entry: "user1:" + hash1,
+			want: []model.LocalUser{
+				{Username: "user1", Password: hash1},
+			},
+		},
+		{
+			name:  "two users on one line",
+			entry: "user1:" + hash1 + ",user2:" + hash2,
+			want: []model.LocalUser{
+				{Username: "user1", Password: hash1},
+				{Username: "user2", Password: hash2},
+			},
+		},
+		{
+			name:  "two users with TOTP secrets on one line",
+			entry: "user1:" + hash1 + ":TOTPONE,user2:" + hash2 + ":TOTPTWO",
+			want: []model.LocalUser{
+				{Username: "user1", Password: hash1, TOTPSecret: "TOTPONE"},
+				{Username: "user2", Password: hash2, TOTPSecret: "TOTPTWO"},
+			},
+		},
+		{
+			name:  "first user with TOTP and second without on one line",
+			entry: "user1:" + hash1 + ":TOTPONE,user2:" + hash2,
+			want: []model.LocalUser{
+				{Username: "user1", Password: hash1, TOTPSecret: "TOTPONE"},
+				{Username: "user2", Password: hash2},
+			},
+		},
+		{
+			name:  "trailing comma on a line with two users",
+			entry: "user1:" + hash1 + ",user2:" + hash2 + ",",
+			want: []model.LocalUser{
+				{Username: "user1", Password: hash1},
+				{Username: "user2", Password: hash2},
+			},
+		},
+		{
+			name:  "username containing a comma stays one user",
+			entry: "Doe, John:" + hash1,
+			want: []model.LocalUser{
+				{Username: "Doe, John", Password: hash1},
+			},
+		},
+		{
+			name:    "second user on a line without a bcrypt hash is an error",
+			entry:   "user1:" + hash1 + ",user2:plainpassword",
+			wantErr: true,
+		},
+		{
+			name:    "extra field on the second user is an error",
+			entry:   "user1:" + hash1 + ":TOTPONE,user2:" + hash2 + ":TOTPTWO:EXTRA",
+			wantErr: true,
+		},
+		{
+			name:    "comma inside a TOTP secret is an error",
+			entry:   "user1:" + hash1 + ":TO,TP",
+			wantErr: true,
+		},
+		{
+			name:    "comma inside a password is an error",
+			entry:   "user1:pass,word",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			users, err := utils.ParseUsers([]string{tt.entry}, noAttrs)
+
+			if tt.wantErr {
+				require.ErrorContains(t, err, "invalid user format")
+				assert.Nil(t, users)
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, users)
+			require.Len(t, *users, len(tt.want))
+
+			for i, want := range tt.want {
+				assert.Equal(t, want.Username, (*users)[i].Username)
+				assert.Equal(t, want.Password, (*users)[i].Password)
+				assert.Equal(t, want.TOTPSecret, (*users)[i].TOTPSecret)
+			}
+		})
+	}
+}
+
+func TestGetUsersCommaSeparatedFile(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	hash := "$2a$10$Mz5xhkfSJUtPWkzCd/TdaePh9CaXc5QcGII5wIMPLSR46eTwma30G"
+
+	file, err := os.Create(tmpDir + "/tinyauth_users_comma_test.txt")
+	require.NoError(t, err)
+
+	_, err = file.WriteString("user1:" + hash + ",user2:" + hash + ":TOTPSECRET\nuser3:" + hash + "\n")
+	require.NoError(t, err)
+
+	err = file.Close()
+	require.NoError(t, err)
+	defer os.Remove(tmpDir + "/tinyauth_users_comma_test.txt")
+
+	noAttrs := map[string]model.UserAttributes{}
+
+	users, err := utils.GetUsers([]string{}, tmpDir+"/tinyauth_users_comma_test.txt", noAttrs)
+
+	require.NoError(t, err)
+	require.NotNil(t, users)
+	require.Len(t, *users, 3)
+
+	assert.Equal(t, "user1", (*users)[0].Username)
+	assert.Equal(t, hash, (*users)[0].Password)
+	assert.Equal(t, "", (*users)[0].TOTPSecret)
+	assert.Equal(t, "user2", (*users)[1].Username)
+	assert.Equal(t, hash, (*users)[1].Password)
+	assert.Equal(t, "TOTPSECRET", (*users)[1].TOTPSecret)
+	assert.Equal(t, "user3", (*users)[2].Username)
+}
