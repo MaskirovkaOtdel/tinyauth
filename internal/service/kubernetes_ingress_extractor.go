@@ -116,7 +116,7 @@ func (k *KubernetesIngressExtractor) Extract(ingress *networking.Ingress) Extrac
 	for name, config := range labels.Apps {
 		if config.Config.Domain != "" {
 			if !ensureAscii(config.Config.Domain) {
-				k.log.App.Warn().Err(err).Str("namespace", meta.Namespace).Str("name", meta.Name).Str("domain", config.Config.Domain).Msg("Domain is invalid, matching will rely on app name")
+				k.log.App.Warn().Str("namespace", meta.Namespace).Str("name", meta.Name).Str("domain", config.Config.Domain).Msg("Domain is invalid, skipping")
 			} else {
 				if slices.ContainsFunc(hosts, func(host string) bool {
 					return hostMatchesHostname(host, config.Config.Domain)

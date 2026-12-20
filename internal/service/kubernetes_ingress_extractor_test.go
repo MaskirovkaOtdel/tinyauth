@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/tinyauthapp/tinyauth/internal/model"
+	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
 	networking "k8s.io/api/networking/v1"
 )
 
@@ -86,6 +88,23 @@ func TestKubernetesIngressExtractorExtract(t *testing.T) {
 			assert.Equal(t, tt.want, extractor.Extract(tt.ingress))
 		})
 	}
+}
+
+func TestKubernetesIngressExtractorNonAsciiDomainSkipsApp(t *testing.T) {
+	var logs bytes.Buffer
+	log := logger.NewLogger().WithTestConfig().WithWriter(&logs)
+	log.Init()
+
+	extractor := NewKubernetesIngressExtractor(KubernetesIngressExtractorInput{Log: log})
+	ingress := testIngress("route", map[string]string{
+		"tinyauth.apps.dashboard.config.domain": "dömain.example.com",
+	}, "dashboard.example.com")
+
+	result := extractor.Extract(ingress)
+
+	assert.Empty(t, result.Apps)
+	assert.Contains(t, logs.String(), "Domain is invalid, skipping")
+	assert.NotContains(t, logs.String(), "matching will rely on app name")
 }
 
 func TestKubernetesIngressExtractorHostsAndPaths(t *testing.T) {
