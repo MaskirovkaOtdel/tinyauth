@@ -49,6 +49,26 @@ func TestResourcesController(t *testing.T) {
 			},
 		},
 		{
+			description: "Ensure resources endpoint returns 404 Not Found for a dotfile",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				req := httptest.NewRequest("GET", "/resources/.env", nil)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, 404, recorder.Code)
+				assert.NotContains(t, recorder.Body.String(), "SECRET=hunter2")
+			},
+		},
+		{
+			description: "Ensure resources endpoint returns 404 Not Found for a file inside a dot-directory",
+			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
+				req := httptest.NewRequest("GET", "/resources/.hidden/inner.txt", nil)
+				router.ServeHTTP(recorder, req)
+
+				assert.Equal(t, 404, recorder.Code)
+				assert.NotContains(t, recorder.Body.String(), "This file should not be accessible.")
+			},
+		},
+		{
 			description: "Ensure resources controller denies path traversal",
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				req := httptest.NewRequest("GET", "/resources/../somefile.txt", nil)
@@ -87,6 +107,17 @@ func TestResourcesController(t *testing.T) {
 
 	testFilePath := cfg.Resources.Path + "/testfile.txt"
 	err = os.WriteFile(testFilePath, []byte("This is a test file."), 0777)
+	require.NoError(t, err)
+
+	dotFilePath := cfg.Resources.Path + "/.env"
+	err = os.WriteFile(dotFilePath, []byte("SECRET=hunter2"), 0777)
+	require.NoError(t, err)
+
+	err = os.MkdirAll(cfg.Resources.Path+"/.hidden", 0777)
+	require.NoError(t, err)
+
+	hiddenFilePath := cfg.Resources.Path + "/.hidden/inner.txt"
+	err = os.WriteFile(hiddenFilePath, []byte("This file should not be accessible."), 0777)
 	require.NoError(t, err)
 
 	testFilePathParent := filepath.Dir(cfg.Resources.Path) + "/somefile.txt"

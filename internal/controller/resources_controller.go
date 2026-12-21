@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tinyauthapp/tinyauth/internal/model"
@@ -48,5 +49,19 @@ func (controller *ResourcesController) resourcesHandler(c *gin.Context) {
 		})
 		return
 	}
+
+	// Never serve dotfiles or files inside dot-directories: this handler
+	// is unauthenticated, and the resources path can overlap directories
+	// that hold files such as .env or other dotfile configuration.
+	for _, segment := range strings.Split(c.Param("resource"), "/") {
+		if strings.HasPrefix(segment, ".") {
+			c.JSON(404, gin.H{
+				"status":  404,
+				"message": "Resource not found",
+			})
+			return
+		}
+	}
+
 	controller.fileServer.ServeHTTP(c.Writer, c.Request)
 }
