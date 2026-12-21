@@ -1,3 +1,7 @@
+# Recipes use POSIX shell commands throughout (rm, cp, test, date).
+# On Windows, run make from WSL, Git Bash or MSYS2, not cmd.exe or PowerShell.
+SHELL := /bin/sh
+
 # Go specific stuff
 CGO_ENABLED := 0
 GOOS := $(shell go env GOOS)

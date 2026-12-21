@@ -11,7 +11,7 @@ Contributing to Tinyauth is straightforward. Follow the steps below to set up a 
 - Golang v1.27.3 or later
 - Git
 - Docker
-- Make
+- Make (on Windows, use it from WSL, Git Bash or MSYS2: the Makefile recipes use POSIX shell commands and do not run under cmd.exe or PowerShell)
 
 ## Cloning the Repository
 
