@@ -134,7 +134,7 @@ type DatabaseConfig struct {
 }
 
 type AnalyticsConfig struct {
-	Enabled bool `description:"Enable periodic version information collection." yaml:"enabled,omitempty"`
+	Enabled bool `description:"Enable the analytics heartbeat: every 12 hours, the instance sends its version and a stable per-instance UUID to https://api.tinyauth.app. No user data is collected. Set to false to opt out." yaml:"enabled,omitempty"`
 }
 
 type ResourcesConfig struct {

@@ -48,6 +48,10 @@ You can find documentation and guides on all of the available configuration of T
 
 If you wish to contribute to the documentation head over to the [repository](https://github.com/tinyauthapp/docs).
 
+## Analytics
+
+Tinyauth periodically sends an analytics heartbeat so I can get a rough idea of how many instances are running and which versions are in use. Every 12 hours, an instance sends only its Tinyauth version and a stable, randomly generated instance UUID to `https://api.tinyauth.app`. No user data, credentials or usage information are included. To opt out, set `TINYAUTH_ANALYTICS_ENABLED=false`.
+
 ## Discord
 
 Tinyauth has a [Discord](https://discord.gg/eHzVaCzRRd) server. Feel free to hop in to chat about self-hosting, homelabs and of course Tinyauth. See you there!
