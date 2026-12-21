@@ -3,8 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './specs',
   fullyParallel: true,
-  forbidOnly: false,
-  retries: 3,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
   workers: 4,
   reporter: 'html',
   timeout: 60_000,
@@ -13,7 +13,7 @@ export default defineConfig({
   },
   use: {
     trace: 'on-first-retry',
-    video: 'on',
+    video: 'retain-on-failure',
   },
   projects: [
     {
