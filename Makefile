@@ -4,8 +4,17 @@ GOOS := $(shell go env GOOS)
 GOARCH := $(shell go env GOARCH)
 
 # Build out
+# Inside a git checkout the version and commit come from git. In a git-less
+# tree (for example a release source tarball) fall back to the defaults
+# compiled into internal/model/version.go instead of stamping the binary
+# with a misleading branch name and an empty commit.
+ifeq ($(shell git rev-parse --is-inside-work-tree 2> /dev/null),true)
 TAG_NAME := $(shell git describe --abbrev=0 --exact-match 2> /dev/null || echo "main")
 COMMIT_HASH := $(shell git rev-parse HEAD)
+else
+TAG_NAME := development
+COMMIT_HASH := development
+endif
 BUILD_TIMESTAMP := $(shell date '+%Y-%m-%dT%H:%M:%S')
 BIN_NAME := tinyauth-$(GOARCH)
 LDFLAGS := -s -w
