@@ -5,8 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-
+	"fmt"
+{{if eq .PkgName "postgres"}}
+	"github.com/jackc/pgx/v5/pgconn"
+{{end}}
 	"{{.RepoPkg}}"
+{{if eq .PkgName "sqlite"}}
+	"modernc.org/sqlite"
+{{end}}
 )
 
 // Store wraps *Queries and implements repository.Store.
@@ -19,18 +25,55 @@ func NewStore(q *Queries) repository.Store {
 	return &Store{q: q}
 }
 
-var errorMap = map[error]error{
-	sql.ErrNoRows: repository.ErrNotFound,
-}
-
+// mapErr translates driver errors into the shared repository sentinels. The
+// original error is always wrapped, never replaced, so callers can match the
+// sentinel with errors.Is and still recover the driver error for logging.
 func mapErr(err error) error {
-	for from, to := range errorMap {
-		if errors.Is(err, from) {
-			return to
-		}
+	if err == nil {
+		return nil
 	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: %w", repository.ErrNotFound, err)
+	}
+
+	if isUniqueViolation(err) {
+		return fmt.Errorf("%w: %w", repository.ErrAlreadyExists, err)
+	}
+
 	return err
 }
+
+{{if eq .PkgName "sqlite"}}
+// isUniqueViolation reports whether err is a sqlite uniqueness constraint
+// failure (SQLITE_CONSTRAINT_PRIMARYKEY or SQLITE_CONSTRAINT_UNIQUE).
+func isUniqueViolation(err error) bool {
+	var sqliteErr *sqlite.Error
+
+	if !errors.As(err, &sqliteErr) {
+		return false
+	}
+
+	switch sqliteErr.Code() {
+	case 1555, 2067:
+		return true
+	}
+
+	return false
+}
+{{else if eq .PkgName "postgres"}}
+// isUniqueViolation reports whether err is a postgres unique_violation
+// (SQLSTATE 23505).
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+
+	return pgErr.Code == "23505"
+}
+{{end}}
 
 {{range .Methods}}{{.Signature}} {
 {{.Body}}}

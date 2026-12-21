@@ -5,6 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/tinyauthapp/tinyauth/internal/repository"
 )
@@ -19,17 +22,35 @@ func NewStore(q *Queries) repository.Store {
 	return &Store{q: q}
 }
 
-var errorMap = map[error]error{
-	sql.ErrNoRows: repository.ErrNotFound,
+// mapErr translates driver errors into the shared repository sentinels. The
+// original error is always wrapped, never replaced, so callers can match the
+// sentinel with errors.Is and still recover the driver error for logging.
+func mapErr(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: %w", repository.ErrNotFound, err)
+	}
+
+	if isUniqueViolation(err) {
+		return fmt.Errorf("%w: %w", repository.ErrAlreadyExists, err)
+	}
+
+	return err
 }
 
-func mapErr(err error) error {
-	for from, to := range errorMap {
-		if errors.Is(err, from) {
-			return to
-		}
+// isUniqueViolation reports whether err is a postgres unique_violation
+// (SQLSTATE 23505).
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+
+	if !errors.As(err, &pgErr) {
+		return false
 	}
-	return err
+
+	return pgErr.Code == "23505"
 }
 
 func (s *Store) CreateIdentity(ctx context.Context, arg repository.CreateIdentityParams) (repository.Identity, error) {

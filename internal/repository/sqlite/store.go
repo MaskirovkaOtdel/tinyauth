@@ -5,8 +5,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/tinyauthapp/tinyauth/internal/repository"
+
+	"modernc.org/sqlite"
 )
 
 // Store wraps *Queries and implements repository.Store.
@@ -19,17 +22,40 @@ func NewStore(q *Queries) repository.Store {
 	return &Store{q: q}
 }
 
-var errorMap = map[error]error{
-	sql.ErrNoRows: repository.ErrNotFound,
+// mapErr translates driver errors into the shared repository sentinels. The
+// original error is always wrapped, never replaced, so callers can match the
+// sentinel with errors.Is and still recover the driver error for logging.
+func mapErr(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: %w", repository.ErrNotFound, err)
+	}
+
+	if isUniqueViolation(err) {
+		return fmt.Errorf("%w: %w", repository.ErrAlreadyExists, err)
+	}
+
+	return err
 }
 
-func mapErr(err error) error {
-	for from, to := range errorMap {
-		if errors.Is(err, from) {
-			return to
-		}
+// isUniqueViolation reports whether err is a sqlite uniqueness constraint
+// failure (SQLITE_CONSTRAINT_PRIMARYKEY or SQLITE_CONSTRAINT_UNIQUE).
+func isUniqueViolation(err error) bool {
+	var sqliteErr *sqlite.Error
+
+	if !errors.As(err, &sqliteErr) {
+		return false
 	}
-	return err
+
+	switch sqliteErr.Code() {
+	case 1555, 2067:
+		return true
+	}
+
+	return false
 }
 
 func (s *Store) CreateIdentity(ctx context.Context, arg repository.CreateIdentityParams) (repository.Identity, error) {

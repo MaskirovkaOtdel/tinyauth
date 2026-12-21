@@ -8,6 +8,10 @@ import (
 // ErrNotFound is returned by Store methods when the requested record does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrAlreadyExists is returned by Store methods when an insert violates a
+// uniqueness constraint, regardless of the underlying database driver.
+var ErrAlreadyExists = errors.New("already exists")
+
 // Store is the interface that all storage drivers must implement.
 // The sqlc-generated *Queries struct satisfies this interface for SQLite.
 // Future drivers (postgres, etc.) must return the shared types defined in this package.
