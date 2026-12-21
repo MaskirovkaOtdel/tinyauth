@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -237,6 +238,12 @@ func NewOIDCService(i OIDCServiceInput) (*OIDCService, error) {
 		err = os.WriteFile(i.Config.OIDC.PrivateKeyPath, encoded, 0600)
 		if err != nil {
 			return nil, fmt.Errorf("failed to write private key to file: %w", err)
+		}
+
+		if runtime.GOOS == "windows" {
+			// Go ignores Unix permission bits on Windows, so the 0600 above does
+			// not restrict who can read the key there.
+			i.Log.App.Warn().Msg("Private key file permissions are not enforced on Windows, restrict access to the key file with filesystem ACLs")
 		}
 	} else {
 		block, _ := pem.Decode(fprivateKey)
