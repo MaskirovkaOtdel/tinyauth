@@ -90,7 +90,7 @@ func main() {
 		fatalf(err, "Failed to add user verify command")
 	}
 
-	err = cmdTinyauth.AddCommand(healthcheckCmd())
+	err = cmdTinyauth.AddCommand(healthcheckCmd(tConfig, loaders))
 
 	if err != nil {
 		fatalf(err, "Failed to add healthcheck command")

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"os"
+	"strconv"
 	"time"
 
 	"github.com/tinyauthapp/paerser/cli"
+	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
 )
 
@@ -18,32 +20,36 @@ type healthzResponse struct {
 	Message string `json:"message"`
 }
 
-func healthcheckCmd() *cli.Command {
+// healthcheckURL resolves the URL the healthcheck probes from the loaded
+// configuration, which is the same configuration the server itself runs
+// with. An explicit URL passed as an argument always wins.
+func healthcheckURL(cfg *model.Config, args []string) string {
+	if len(args) > 0 {
+		return args[0]
+	}
+
+	address := cfg.Server.Address
+
+	// a wildcard listen address cannot be dialed, probe the loopback instead
+	if address == "" || address == "0.0.0.0" || address == "::" {
+		address = "127.0.0.1"
+	}
+
+	return "http://" + net.JoinHostPort(address, strconv.Itoa(cfg.Server.Port))
+}
+
+func healthcheckCmd(tconfig *model.Config, loaders []cli.ResourceLoader) *cli.Command {
 	return &cli.Command{
 		Name:          "healthcheck",
 		Description:   "Perform a health check",
-		Configuration: nil,
-		Resources:     nil,
+		Configuration: tconfig,
+		Resources:     loaders,
 		AllowArg:      true,
 		Run: func(args []string) error {
 			log := logger.NewLogger().WithSimpleConfig()
 			log.Init()
 
-			srvAddr := os.Getenv("TINYAUTH_SERVER_ADDRESS")
-			if srvAddr == "" {
-				srvAddr = "127.0.0.1"
-			}
-
-			srvPort := os.Getenv("TINYAUTH_SERVER_PORT")
-			if srvPort == "" {
-				srvPort = "3000"
-			}
-
-			appUrl := fmt.Sprintf("http://%s:%s", srvAddr, srvPort)
-
-			if len(args) > 0 {
-				appUrl = args[0]
-			}
+			appUrl := healthcheckURL(tconfig, args)
 
 			if appUrl == "" {
 				return errors.New("Could not determine app URL")
