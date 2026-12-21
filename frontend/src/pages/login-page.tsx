@@ -58,8 +58,21 @@ export const LoginPage = () => {
 
   const hasAutoRedirectedRef = useRef(false);
 
-  const redirectTimer = useRef<number | null>(null);
+  // Every successful mutation schedules its own redirect timer. The timers
+  // are tracked as a set so unmount cleanup clears all of them, not just
+  // whichever one happened to be stored last.
+  const redirectTimers = useRef<Set<number>>(new Set());
   const redirectButtonTimer = useRef<number | null>(null);
+  const [redirectPending, setRedirectPending] = useState(false);
+
+  const scheduleRedirect = (url: string) => {
+    setRedirectPending(true);
+    const id = window.setTimeout(() => {
+      redirectTimers.current.delete(id);
+      window.location.replace(url);
+    }, 500);
+    redirectTimers.current.add(id);
+  };
 
   const formId = useId();
 
@@ -106,9 +119,7 @@ export const LoginPage = () => {
         description: t("loginOauthSuccessSubtitle"),
       });
 
-      redirectTimer.current = window.setTimeout(() => {
-        window.location.replace(data.data.url);
-      }, 500);
+      scheduleRedirect(data.data.url);
 
       if (isOauthAutoRedirect) {
         redirectButtonTimer.current = window.setTimeout(() => {
@@ -137,9 +148,7 @@ export const LoginPage = () => {
         description: t("loginSuccessSubtitle"),
       });
 
-      redirectTimer.current = window.setTimeout(() => {
-        window.location.replace(loginForUrl);
-      }, 500);
+      scheduleRedirect(loginForUrl);
     },
     onError: (error: AxiosError) => {
       toast.error(t("loginFailTitle"), {
@@ -160,9 +169,7 @@ export const LoginPage = () => {
           description: t("loginTailscaleSuccess"),
         });
 
-        redirectTimer.current = window.setTimeout(() => {
-          window.location.replace(loginForUrl);
-        }, 500);
+        scheduleRedirect(loginForUrl);
       },
       onError: () => {
         toast.error(t("loginFailTitle"), {
@@ -192,16 +199,16 @@ export const LoginPage = () => {
   ]);
 
   useEffect(() => {
+    const timers = redirectTimers.current;
+
     return () => {
-      if (redirectTimer.current) {
-        clearTimeout(redirectTimer.current);
-      }
+      timers.forEach((id) => clearTimeout(id));
 
       if (redirectButtonTimer.current) {
         clearTimeout(redirectButtonTimer.current);
       }
     };
-  }, [redirectTimer, redirectButtonTimer]);
+  }, []);
 
   if (auth.authenticated && screenParams.oidc_prompt !== "login") {
     return <Navigate to={loginForUrl} replace />;
@@ -261,7 +268,7 @@ export const LoginPage = () => {
           <Button
             className="w-full"
             onClick={() => tailscaleMutate()}
-            loading={tailscaleIsPending}
+            loading={tailscaleIsPending || redirectPending}
           >
             {t("loginTailscaleTitle")}
           </Button>
@@ -269,7 +276,7 @@ export const LoginPage = () => {
             className="w-full"
             variant="outline"
             onClick={() => setUseTailscale(false)}
-            disabled={tailscaleIsPending}
+            disabled={tailscaleIsPending || redirectPending}
           >
             {t("loginTailscaleOtherMethod")}
           </Button>
@@ -301,7 +308,7 @@ export const LoginPage = () => {
                 className="w-full"
                 onClick={() => oauthMutate(provider.id)}
                 loading={oauthIsPending && oauthVariables === provider.id}
-                disabled={oauthIsPending || loginIsPending}
+                disabled={oauthIsPending || loginIsPending || redirectPending}
               />
             ))}
           </div>
@@ -312,7 +319,7 @@ export const LoginPage = () => {
         {userAuthConfigured && (
           <LoginForm
             onSubmit={(values) => loginMutate(values)}
-            loading={loginIsPending || oauthIsPending}
+            loading={loginIsPending || oauthIsPending || redirectPending}
             formId={formId}
             params={(() => {
               const eparams = searchParams.toString();
@@ -332,7 +339,7 @@ export const LoginPage = () => {
             className="w-full"
             type="submit"
             form={formId}
-            loading={loginIsPending || oauthIsPending}
+            loading={loginIsPending || oauthIsPending || redirectPending}
           >
             {t("loginSubmit")}
           </Button>
