@@ -44,6 +44,7 @@ func (app *BootstrapApp) setupRouter() error {
 	}
 
 	middlewareProvideFor := []any{
+		middleware.NewRequestIDMiddleware,
 		middleware.NewCSRFMiddleware,
 		middleware.NewContextMiddleware,
 		middleware.NewUIMiddleware,
@@ -61,13 +62,15 @@ func (app *BootstrapApp) setupRouter() error {
 	type middlewareInput struct {
 		dig.In
 
-		CSRFMiddleware    *middleware.CSRFMiddleware
-		ContextMiddleware *middleware.ContextMiddleware
-		UIMiddleware      *middleware.UIMiddleware
-		ZerologMiddleware *middleware.ZerologMiddleware
+		RequestIDMiddleware *middleware.RequestIDMiddleware
+		CSRFMiddleware      *middleware.CSRFMiddleware
+		ContextMiddleware   *middleware.ContextMiddleware
+		UIMiddleware        *middleware.UIMiddleware
+		ZerologMiddleware   *middleware.ZerologMiddleware
 	}
 
 	err := app.dig.Invoke(func(mi middlewareInput) {
+		engine.Use(mi.RequestIDMiddleware.Middleware())
 		engine.Use(mi.CSRFMiddleware.Middleware())
 		engine.Use(mi.ContextMiddleware.Middleware())
 		engine.Use(mi.UIMiddleware.Middleware())

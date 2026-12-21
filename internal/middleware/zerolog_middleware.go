@@ -61,6 +61,7 @@ func (m *ZerologMiddleware) Middleware() gin.HandlerFunc {
 			Str("path", path).
 			Str("address", address).
 			Str("client_ip", clientIP).
+			Str("request_id", RequestID(c)).
 			Int("status", code).
 			Str("latency", latency).Logger()
 
