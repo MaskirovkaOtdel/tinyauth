@@ -257,6 +257,7 @@ func TestUserController(t *testing.T) {
 				require.NoError(args.t, err)
 
 				assert.Equal(args.t, true, decodedBody["totpPending"])
+				assert.Equal(args.t, float64(200), decodedBody["status"])
 
 				// should set the session cookie
 				require.Len(args.t, recorder.Result().Cookies(), 1)

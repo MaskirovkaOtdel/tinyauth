@@ -206,7 +206,7 @@ func (controller *UserController) loginHandler(c *gin.Context) {
 	if sessionContext.Local.TOTPPending {
 		controller.log.App.Info().Str("username", req.Username).Msg("Pending TOTP session created, awaiting verification")
 		c.JSON(200, gin.H{
-			"status":      202,
+			"status":      200,
 			"message":     "Pending TOTP session created, awaiting verification",
 			"totpPending": true,
 		})
