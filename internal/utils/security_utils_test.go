@@ -158,3 +158,122 @@ func TestGenerateUUID(t *testing.T) {
 	id3 := utils.GenerateUUID("differentstring")
 	assert.NotEqual(t, id2, id3)
 }
+
+func TestParseBasicAuth(t *testing.T) {
+	tests := []struct {
+		name         string
+		auth         string
+		wantUsername string
+		wantPassword string
+		wantOk       bool
+	}{
+		{
+			name:         "valid credentials",
+			auth:         "Basic " + utils.EncodeBasicAuth("user", "pass"),
+			wantUsername: "user",
+			wantPassword: "pass",
+			wantOk:       true,
+		},
+		{
+			name:         "password with embedded colons keeps everything after the first colon",
+			auth:         "Basic " + utils.EncodeBasicAuth("user", "pa:ss:word"),
+			wantUsername: "user",
+			wantPassword: "pa:ss:word",
+			wantOk:       true,
+		},
+		{
+			name:   "missing colon is rejected",
+			auth:   "Basic dXNlcg==", // "user" with no colon
+			wantOk: false,
+		},
+		{
+			name:         "empty password is allowed",
+			auth:         "Basic " + utils.EncodeBasicAuth("user", ""),
+			wantUsername: "user",
+			wantPassword: "",
+			wantOk:       true,
+		},
+		{
+			name:         "empty username is allowed",
+			auth:         "Basic " + utils.EncodeBasicAuth("", "pass"),
+			wantUsername: "",
+			wantPassword: "pass",
+			wantOk:       true,
+		},
+		{
+			name:         "empty username and password are allowed",
+			auth:         "Basic " + utils.EncodeBasicAuth("", ""),
+			wantUsername: "",
+			wantPassword: "",
+			wantOk:       true,
+		},
+		{
+			name:   "non-Basic scheme is rejected",
+			auth:   "Bearer dXNlcjpwYXNz",
+			wantOk: false,
+		},
+		{
+			name:         "scheme is case-insensitive (lowercase)",
+			auth:         "basic dXNlcjpwYXNz",
+			wantUsername: "user",
+			wantPassword: "pass",
+			wantOk:       true,
+		},
+		{
+			name:         "scheme is case-insensitive (uppercase)",
+			auth:         "BASIC dXNlcjpwYXNz",
+			wantUsername: "user",
+			wantPassword: "pass",
+			wantOk:       true,
+		},
+		{
+			name:   "invalid base64 payload is rejected",
+			auth:   "Basic !!!not-base64!!!",
+			wantOk: false,
+		},
+		{
+			name:   "empty header is rejected",
+			auth:   "",
+			wantOk: false,
+		},
+		{
+			name:   "scheme with no payload is rejected",
+			auth:   "Basic ",
+			wantOk: false,
+		},
+		{
+			name:   "scheme with no separating space is rejected",
+			auth:   "Basic",
+			wantOk: false,
+		},
+		{
+			name:   "double space between scheme and payload is rejected",
+			auth:   "Basic  dXNlcjpwYXNz",
+			wantOk: false,
+		},
+		{
+			name:   "trailing space after the payload is rejected",
+			auth:   "Basic dXNlcjpwYXNz ",
+			wantOk: false,
+		},
+		{
+			// ParseBasicAuth does not form-decode: percent-encoded
+			// credentials come back verbatim and decoding is left to
+			// the caller (see the token endpoint handling for #1246).
+			name:         "percent-encoded credentials are returned verbatim",
+			auth:         "Basic " + utils.EncodeBasicAuth("user%40example.com", "p%40ss"),
+			wantUsername: "user%40example.com",
+			wantPassword: "p%40ss",
+			wantOk:       true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			username, password, ok := utils.ParseBasicAuth(tc.auth)
+			assert.Equal(t, tc.wantOk, ok)
+			assert.Equal(t, tc.wantUsername, username)
+			assert.Equal(t, tc.wantPassword, password)
+		})
+	}
+}
