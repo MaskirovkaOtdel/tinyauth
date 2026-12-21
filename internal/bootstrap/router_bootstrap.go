@@ -24,6 +24,7 @@ func (app *BootstrapApp) setupRouter() error {
 	engine := gin.New()
 	engine.ContextWithFallback = true
 	engine.Use(gin.Recovery())
+	engine.Use(middleware.BodyLimitMiddleware())
 
 	if len(app.config.Auth.TrustedProxies) > 0 {
 		err := engine.SetTrustedProxies(app.config.Auth.TrustedProxies)
