@@ -201,12 +201,22 @@ export const QuickActions = () => {
         {auth.authenticated && (
           <>
             <DropdownMenuLabel className="flex items-center gap-3 p-2">
-              <Tooltip>
-                <TooltipTrigger className="size-9 rounded-full p-2 bg-muted border-border border flex items-center justify-center">
-                  {providerDetails!.icon}
-                </TooltipTrigger>
-                <TooltipContent>{providerDetails!.name}</TooltipContent>
-              </Tooltip>
+              {providerDetails ? (
+                <Tooltip>
+                  <TooltipTrigger className="size-9 rounded-full p-2 bg-muted border-border border flex items-center justify-center">
+                    {providerDetails.icon}
+                  </TooltipTrigger>
+                  <TooltipContent>{providerDetails.name}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <span className="size-9 rounded-full p-2 bg-muted border-border border flex items-center justify-center">
+                  <UserRoundKey
+                    strokeWidth={1.5}
+                    size={16}
+                    className="text-muted-foreground ml-0.5"
+                  />
+                </span>
+              )}
               <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="truncate text-sm font-medium">
                   {auth.name}
