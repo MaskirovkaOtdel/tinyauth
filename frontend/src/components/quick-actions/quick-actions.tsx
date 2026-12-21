@@ -30,14 +30,10 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
-import { useRef } from "react";
 import {
   searchParamsFromObject,
   useScreenParams,
 } from "@/lib/hooks/screen-params";
-import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { useEffect } from "react";
 import { GoogleIcon } from "../icons/google";
 import { GithubIcon } from "../icons/github";
 import { TailscaleIcon } from "../icons/tailscale";
@@ -45,7 +41,7 @@ import { MicrosoftIcon } from "../icons/microsoft";
 import { PocketIDIcon } from "../icons/pocket-id";
 import { OAuthIcon } from "../icons/oauth";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { useApi } from "@/lib/hooks/api";
+import { useLogoutMutation } from "@/lib/hooks/logout";
 
 const iconStyles = "size-4";
 
@@ -59,7 +55,6 @@ const iconMap: Record<string, React.ReactNode> = {
 
 export const QuickActions = () => {
   const { auth, oauth, tailscale } = useUserContext();
-  const api = useApi();
   const { theme, setTheme } = useTheme();
   const { t } = useTranslation();
   const { search } = useLocation();
@@ -68,7 +63,6 @@ export const QuickActions = () => {
     i18n.language as SupportedLanguage,
   );
 
-  const redirectTimer = useRef<number | null>(null);
   const searchParams = new URLSearchParams(search);
   const screenParams = useScreenParams(searchParams);
   const compiledParams = (() => {
@@ -122,32 +116,7 @@ export const QuickActions = () => {
     return undefined;
   })();
 
-  const logoutMutation = useMutation({
-    mutationFn: () => api.post("user/logout"),
-    mutationKey: ["logout"],
-    onSuccess: () => {
-      toast.success(t("logoutSuccessTitle"), {
-        description: t("logoutSuccessSubtitle"),
-      });
-
-      redirectTimer.current = window.setTimeout(() => {
-        window.location.replace(`/login${compiledParams}`);
-      }, 500);
-    },
-    onError: () => {
-      toast.error(t("logoutFailTitle"), {
-        description: t("logoutFailSubtitle"),
-      });
-    },
-  });
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimer.current) {
-        clearTimeout(redirectTimer.current);
-      }
-    };
-  }, [redirectTimer]);
+  const logoutMutation = useLogoutMutation(`/login${compiledParams}`);
 
   const initial = auth.authenticated
     ? (auth.name[0] || "U").toUpperCase()
@@ -268,6 +237,7 @@ export const QuickActions = () => {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => logoutMutation.mutate()}
+              disabled={logoutMutation.isLogoutPending}
               className="text-destructive"
             >
               <DoorOpenIcon className="size-4 text-destructive" />

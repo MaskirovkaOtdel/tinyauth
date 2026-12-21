@@ -1,13 +1,11 @@
 import {Button} from "@/components/ui/button";
 import {Card, CardDescription, CardFooter, CardHeader, CardTitle,} from "@/components/ui/card";
 import {useUserContext} from "@/context/user-context";
-import {useMutation} from "@tanstack/react-query";
-import {type ReactNode, useEffect, useRef} from "react";
+import {type ReactNode} from "react";
 import {Trans, useTranslation} from "react-i18next";
 import {Navigate, useLocation, useNavigate} from "react-router";
-import {toast} from "sonner";
 import {searchParamsFromObject, useScreenParams,} from "@/lib/hooks/screen-params";
-import {useApi} from "@/lib/hooks/api";
+import {useLogoutMutation} from "@/lib/hooks/logout";
 
 export const LogoutPage = () => {
   const { auth } = useUserContext();
@@ -20,7 +18,9 @@ export const LogoutPage = () => {
   );
   const params = searchParamsFromObject(loginParams).toString();
   const loginUrl = `/login${params ? `?${params}` : ""}`;
-  const { mutate, isPending, isSuccess } = useLogout(loginUrl);
+  const { mutate, isPending, isSuccess, isLogoutPending } =
+    useLogoutMutation(loginUrl);
+  const logoutBusy = isPending || isSuccess || isLogoutPending;
 
   if (!auth.authenticated) {
     return <Navigate to={loginUrl} replace />;
@@ -30,7 +30,7 @@ export const LogoutPage = () => {
     return (
       <LogoutCard
         title={t("logoutOidcTitle")}
-        isPending={isPending || isSuccess}
+        isPending={logoutBusy}
         onLogout={mutate}
         onCancel={() => navigate("/", { replace: true })}
       >
@@ -42,48 +42,13 @@ export const LogoutPage = () => {
   return (
     <LogoutCard
       title={t("logoutTitle")}
-      isPending={isPending || isSuccess}
+      isPending={logoutBusy}
       onLogout={mutate}
     >
       <LogoutDescription />
     </LogoutCard>
   );
 };
-
-function useLogout(loginUrl: string) {
-  const api = useApi();
-  const { t } = useTranslation();
-  const redirectTimer = useRef<number | null>(null);
-
-  const mutation = useMutation({
-    mutationFn: () => api.post("user/logout"),
-    mutationKey: ["logout"],
-    onSuccess: () => {
-      toast.success(t("logoutSuccessTitle"), {
-        description: t("logoutSuccessSubtitle"),
-      });
-
-      redirectTimer.current = window.setTimeout(() => {
-        window.location.replace(loginUrl);
-      }, 500);
-    },
-    onError: () => {
-      toast.error(t("logoutFailTitle"), {
-        description: t("logoutFailSubtitle"),
-      });
-    },
-  });
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimer.current !== null) {
-        window.clearTimeout(redirectTimer.current);
-      }
-    };
-  }, []);
-
-  return mutation;
-}
 
 interface LogoutCardProps {
   title: string;
