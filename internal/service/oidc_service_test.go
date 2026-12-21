@@ -14,6 +14,7 @@ import (
 	"github.com/tinyauthapp/tinyauth/internal/test"
 
 	"github.com/tinyauthapp/tinyauth/internal/model"
+	"github.com/tinyauthapp/tinyauth/internal/repository"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
 )
 
@@ -659,4 +660,93 @@ func TestOIDCService_ConsentIdentity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOIDCService_ReconcileOIDCConsents(t *testing.T) {
+	log := logger.NewLogger().WithTestConfig()
+	log.Init()
+
+	tdb, err := test.NewTestDatabase()
+	require.NoError(t, err)
+
+	defer tdb.Close()
+
+	storeFactory := NewStoreFactory(StoreFactoryInput{
+		DatabaseType: model.DatabaseTypeSQLite,
+		Database:     tdb.DB(),
+	})
+
+	store, err := storeFactory.ProvideStore()
+	require.NoError(t, err)
+
+	ctx := context.Background()
+
+	_, err = store.CreateUser(ctx, repository.CreateUserParams{
+		UUID:     "user-uuid",
+		Username: "alice",
+		Email:    "alice@example.com",
+		Name:     "Alice",
+	})
+	require.NoError(t, err)
+
+	_, err = store.CreateIdentity(ctx, repository.CreateIdentityParams{
+		UUID:           "identity-uuid",
+		UserUUID:       "user-uuid",
+		ProviderType:   "local",
+		Provider:       "local",
+		ProviderUserID: "alice",
+		ContextJSON:    "{}",
+	})
+	require.NoError(t, err)
+
+	svc := &OIDCService{
+		log:          log,
+		storeFactory: storeFactory,
+		clients:      map[string]model.OIDCClientConfig{},
+	}
+
+	addConsent := func() {
+		_, err := store.UpsertOIDCConsent(ctx, repository.UpsertOIDCConsentParams{
+			IdentityUUID: "identity-uuid",
+			ClientID:     "removed-client",
+			Scope:        "openid",
+			CreatedAt:    1,
+		})
+		require.NoError(t, err)
+	}
+
+	t.Run("deletes consents for removed clients", func(t *testing.T) {
+		addConsent()
+
+		err := svc.reconcileOIDCConsents(ctx)
+		require.NoError(t, err)
+
+		consents, err := store.ListOIDCConsents(ctx)
+		require.NoError(t, err)
+		assert.Empty(t, consents)
+	})
+
+	t.Run("reports per-client delete failures", func(t *testing.T) {
+		addConsent()
+
+		_, err := tdb.DB().ExecContext(ctx, `CREATE TRIGGER fail_consent_delete
+			BEFORE DELETE ON oidc_consents
+			BEGIN
+				SELECT RAISE(ABORT, 'delete blocked by test');
+			END`)
+		require.NoError(t, err)
+
+		defer func() {
+			_, err := tdb.DB().ExecContext(ctx, "DROP TRIGGER fail_consent_delete")
+			require.NoError(t, err)
+		}()
+
+		err = svc.reconcileOIDCConsents(ctx)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "removed-client")
+
+		consents, err := store.ListOIDCConsents(ctx)
+		require.NoError(t, err)
+		assert.Len(t, consents, 1)
+	})
 }

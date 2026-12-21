@@ -1241,6 +1241,8 @@ func (service *OIDCService) reconcileOIDCConsents(ctx context.Context) error {
 
 	cleaned := make(map[string]struct{})
 
+	var deleteErrs []error
+
 	for _, consent := range consents {
 		if _, ok := cleaned[consent.ClientID]; ok {
 			continue
@@ -1256,7 +1258,12 @@ func (service *OIDCService) reconcileOIDCConsents(ctx context.Context) error {
 
 		if err := store.DeleteOIDCConsentByClientID(ctx, consent.ClientID); err != nil {
 			service.log.App.Warn().Err(err).Str("clientId", consent.ClientID).Msg("Failed to delete OIDC consents for removed client")
+			deleteErrs = append(deleteErrs, fmt.Errorf("failed to delete oidc consents for client %s: %w", consent.ClientID, err))
 		}
+	}
+
+	if len(deleteErrs) > 0 {
+		return fmt.Errorf("failed to delete oidc consents for %d removed client(s): %w", len(deleteErrs), errors.Join(deleteErrs...))
 	}
 
 	return nil
