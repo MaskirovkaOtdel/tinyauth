@@ -22,7 +22,7 @@ export const languages = {
   "pt-PT": "Português (Portugal)",
   "ro-RO": "Română",
   "ru-RU": "Русский",
-  "sr-SP": "Српски",
+  "sr-RS": "Српски",
   "sv-SE": "Svenska",
   "tr-TR": "Türkçe",
   "uk-UA": "Українська",
