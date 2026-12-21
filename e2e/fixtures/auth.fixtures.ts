@@ -1,6 +1,15 @@
 import {expect, Page} from '@playwright/test';
 import { OTP } from 'otplib';
 
+// Every playwright worker gets its own user (worker0-3 in config.e2e.yaml)
+// so tests running in parallel never share lockout counters or sessions.
+export function workerCredentials(workerIndex: number) {
+    return {
+        username: `worker${workerIndex}`,
+        password: 'password',
+    };
+}
+
 export class LoginFixture {
     constructor(public readonly page: Page) {}
 

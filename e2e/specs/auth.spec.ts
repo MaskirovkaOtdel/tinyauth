@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
-import {LoginFixture, LogoutFixture, TOTPFixture} from "../fixtures/auth.fixtures";
+import {LoginFixture, LogoutFixture, TOTPFixture, workerCredentials} from "../fixtures/auth.fixtures";
 
-test('should be able to login', async ({ page }) => {
+test('should be able to login', async ({ page }, testInfo) => {
     const loginFixture = new LoginFixture(page);
+    const { username, password } = workerCredentials(testInfo.workerIndex);
     await page.goto('http://tinyauth.127.0.0.1.sslip.io');
-    await loginFixture.run('user1', 'password')
-    await loginFixture.expectSuccess('user1')
+    await loginFixture.run(username, password)
+    await loginFixture.expectSuccess(username)
 });
 
 test('should fail to login with wrong credentials', async ({ page }) => {
@@ -18,11 +19,12 @@ test('should fail to login with wrong credentials', async ({ page }) => {
 });
 
 
-test('should be able to logout', async ({ page }) => {
+test('should be able to logout', async ({ page }, testInfo) => {
     const loginFixture = new LoginFixture(page);
+    const { username, password } = workerCredentials(testInfo.workerIndex);
     await page.goto('http://tinyauth.127.0.0.1.sslip.io');
-    await loginFixture.run('user1', 'password')
-    await loginFixture.expectSuccess('user1')
+    await loginFixture.run(username, password)
+    await loginFixture.expectSuccess(username)
     const logoutFixture = new LogoutFixture(page);
     await logoutFixture.run()
 })
