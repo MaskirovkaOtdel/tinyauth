@@ -17,6 +17,19 @@ test('should fail to login with wrong credentials', async ({ page }) => {
     await expect(toast).toContainText('Failed to log in');
 });
 
+test('should fail to login with a wrong password for an existing user', async ({ page }) => {
+    const loginFixture = new LoginFixture(page);
+    await page.goto('http://tinyauth.127.0.0.1.sslip.io');
+    await loginFixture.run('user1', 'wrongpassword')
+    const toast = page.locator('[data-sonner-toast]').first();
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText('Failed to log in');
+    // The user stays on the login page and no session is established:
+    // logging in with the right password right after still works.
+    await loginFixture.run('user1', 'password')
+    await loginFixture.expectSuccess('user1')
+});
+
 
 test('should be able to logout', async ({ page }) => {
     const loginFixture = new LoginFixture(page);
