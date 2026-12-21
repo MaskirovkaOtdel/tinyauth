@@ -32,6 +32,10 @@
 
 # binary out
 /tinyauth.db
+/tinyauth.db-wal
+/tinyauth.db-shm
+/tinyauth_oidc_key
+/tinyauth_oidc_key.pub
 /resources
 
 # debug files
