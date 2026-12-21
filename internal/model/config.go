@@ -395,5 +395,10 @@ func (c *Config) Validate() ValidateResult {
 		res.Errors = append(res.Errors, "Invalid linking mode, supported values are: "+strings.Join(supportedLinkingModes, ", "))
 	}
 
+	// fail on non-positive session expiry, sessions would be created already expired
+	if c.Auth.SessionExpiry <= 0 {
+		res.Errors = append(res.Errors, "Invalid session expiry, it must be a positive number of seconds")
+	}
+
 	return res
 }
