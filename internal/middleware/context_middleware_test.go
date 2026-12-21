@@ -568,3 +568,61 @@ func TestContextMiddleware_LinkedLocalIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestContextMiddlewareIsIgnorePath(t *testing.T) {
+	middleware := &ContextMiddleware{}
+
+	tests := []struct {
+		description string
+		path        string
+		expected    bool
+	}{
+		// Legitimate entries that map to a registered route are skipped.
+		{description: "app context", path: "GET /api/context/app", expected: true},
+		{description: "health check GET", path: "GET /api/healthz", expected: true},
+		{description: "health check HEAD", path: "HEAD /api/healthz", expected: true},
+		{description: "OIDC token", path: "POST /api/oidc/token", expected: true},
+		{description: "OIDC userinfo GET", path: "GET /api/oidc/userinfo", expected: true},
+		{description: "OIDC userinfo POST", path: "POST /api/oidc/userinfo", expected: true},
+		{description: "user login", path: "POST /api/user/login", expected: true},
+		{description: "openid configuration", path: "GET /.well-known/openid-configuration", expected: true},
+		{description: "jwks", path: "GET /.well-known/jwks.json", expected: true},
+
+		// Entries for routes with a further segment still cover that segment.
+		{description: "oauth url with provider", path: "GET /api/oauth/url/github", expected: true},
+		{description: "oauth callback with provider", path: "GET /api/oauth/callback/github", expected: true},
+		{description: "resource file", path: "GET /resources/logo.png", expected: true},
+		{description: "resources root", path: "GET /resources", expected: true},
+
+		// No route is registered for this path, so it is not skipped.
+		{description: "unregistered oidc clients path", path: "GET /api/oidc/clients", expected: false},
+
+		// Paths that only share a string prefix with a skipped entry are not skipped.
+		{description: "token with a longer final segment", path: "POST /api/oidc/token-revoke", expected: false},
+		{description: "health check with a longer final segment", path: "GET /api/healthz-admin", expected: false},
+		{description: "app context with a longer final segment", path: "GET /api/context/application", expected: false},
+		{description: "userinfo with a longer final segment", path: "GET /api/oidc/userinfo-extra", expected: false},
+		{description: "login with a longer final segment", path: "POST /api/user/logins", expected: false},
+		{description: "jwks with a longer final segment", path: "GET /.well-known/jwks.json.bak", expected: false},
+		{description: "oauth url with a longer segment before the provider", path: "GET /api/oauth/urlx/github", expected: false},
+		{description: "resources with a longer first segment", path: "GET /resources-admin/logo.png", expected: false},
+
+		// Subpaths of an exact entry are not skipped either.
+		{description: "health check subpath", path: "GET /api/healthz/extra", expected: false},
+		{description: "token subpath", path: "POST /api/oidc/token/extra", expected: false},
+		{description: "app context subpath", path: "GET /api/context/app/extra", expected: false},
+
+		// A skipped path with the wrong method is not skipped.
+		{description: "health check with POST", path: "POST /api/healthz", expected: false},
+		{description: "login with GET", path: "GET /api/user/login", expected: false},
+		{description: "token with GET", path: "GET /api/oidc/token", expected: false},
+
+		{description: "unrelated path", path: "GET /api/test", expected: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.description, func(t *testing.T) {
+			assert.Equal(t, tc.expected, middleware.isIgnorePath(tc.path))
+		})
+	}
+}

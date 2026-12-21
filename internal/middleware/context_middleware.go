@@ -19,20 +19,27 @@ import (
 // Gin won't let us set a middleware on a specific route (at least it doesn't work,
 // see https://github.com/gin-gonic/gin/issues/531) so we have to do some hackery
 var (
-	contextSkipPathsPrefix = []string{
+	// Each entry maps to a route registered under the same method and path.
+	contextSkipPaths = []string{
 		"GET /api/context/app",
 		"GET /api/healthz",
 		"HEAD /api/healthz",
-		"GET /api/oauth/url",
-		"GET /api/oauth/callback",
-		"GET /api/oidc/clients",
 		"POST /api/oidc/token",
 		"GET /api/oidc/userinfo",
 		"POST /api/oidc/userinfo",
-		"GET /resources",
 		"POST /api/user/login",
 		"GET /.well-known/openid-configuration",
 		"GET /.well-known/jwks.json",
+	}
+
+	// These routes carry a further path segment, so the entry only covers
+	// the path itself or a continuation at a path segment boundary:
+	// GET /api/oauth/url/:provider, GET /api/oauth/callback/:provider and
+	// GET /resources/*resource.
+	contextSkipPathsPrefix = []string{
+		"GET /api/oauth/url",
+		"GET /api/oauth/callback",
+		"GET /resources",
 	}
 )
 
@@ -347,11 +354,18 @@ func (m *ContextMiddleware) basicAuth(c *gin.Context, username, password string)
 }
 
 func (m *ContextMiddleware) isIgnorePath(path string) bool {
-	for _, prefix := range contextSkipPathsPrefix {
-		if strings.HasPrefix(path, prefix) {
+	for _, skip := range contextSkipPaths {
+		if path == skip {
 			return true
 		}
 	}
+
+	for _, prefix := range contextSkipPathsPrefix {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return true
+		}
+	}
+
 	return false
 }
 
