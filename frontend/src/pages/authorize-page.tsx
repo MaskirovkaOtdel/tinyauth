@@ -126,6 +126,15 @@ export const AuthorizePage = () => {
   });
 
   useEffect(() => {
+    // The render-time guards below redirect unauthenticated users and
+    // prompt=login requests to /login, but effects run alongside that
+    // redirect. Never check skip consent in those cases, otherwise a
+    // remembered consent would mint a fresh code against the existing
+    // session while the re-login redirect is still in flight.
+    if (!auth.authenticated || screenParams.oidc_prompt === "login") {
+      return;
+    }
+
     let active = true;
     const controller = new AbortController();
 
@@ -152,7 +161,13 @@ export const AuthorizePage = () => {
       active = false;
       controller.abort();
     };
-  }, [api, authorizeMutate, screenParams.oidc_ticket]);
+  }, [
+    api,
+    auth.authenticated,
+    authorizeMutate,
+    screenParams.oidc_prompt,
+    screenParams.oidc_ticket,
+  ]);
 
   if (!isOidc || !screenParams.oidc_ticket || !screenParams.oidc_scope) {
     return (
