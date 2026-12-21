@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1091,16 +1092,58 @@ func (service *OIDCService) DecodeAuthorizeJWT(tokenString string) (*AuthorizeRe
 		return v
 	}
 
+	// The claims below are not a signature substitute, they only keep the
+	// object form as strict as the plain parameter form: an expired object,
+	// one issued by someone other than the client it names, or one minted
+	// for a different provider should not be honoured.
+	exp, err := claims.GetExpirationTime()
+	if err != nil {
+		return nil, fmt.Errorf("invalid exp claim in authorize request jwt: %w", err)
+	}
+
+	if exp != nil && time.Now().After(exp.Time) {
+		return nil, fmt.Errorf("authorize request jwt is expired: %w", jwt.ErrTokenExpired)
+	}
+
+	clientID := get("client_id")
+
+	iss, err := claims.GetIssuer()
+	if err != nil {
+		return nil, fmt.Errorf("invalid iss claim in authorize request jwt: %w", err)
+	}
+
+	if iss != "" && iss != clientID {
+		return nil, fmt.Errorf("authorize request jwt issuer does not match its client_id")
+	}
+
+	aud, err := claims.GetAudience()
+	if err != nil {
+		return nil, fmt.Errorf("invalid aud claim in authorize request jwt: %w", err)
+	}
+
+	if len(aud) != 0 && service.issuer != "" && !slices.Contains(aud, service.issuer) && !slices.Contains(aud, service.issuer+"/authorize") {
+		return nil, fmt.Errorf("authorize request jwt audience does not include this provider")
+	}
+
+	// max_age is a JSON number inside a request object but a string in the
+	// plain parameter form, so accept both shapes.
+	maxAge := get("max_age")
+
+	if raw, ok := claims["max_age"].(float64); ok {
+		maxAge = strconv.FormatInt(int64(raw), 10)
+	}
+
 	return &AuthorizeRequest{
 		Scope:               get("scope"),
 		ResponseType:        get("response_type"),
-		ClientID:            get("client_id"),
+		ClientID:            clientID,
 		RedirectURI:         get("redirect_uri"),
 		State:               get("state"),
 		Nonce:               get("nonce"),
 		CodeChallenge:       get("code_challenge"),
 		CodeChallengeMethod: get("code_challenge_method"),
 		Prompt:              get("prompt"),
+		MaxAge:              maxAge,
 	}, nil
 }
 

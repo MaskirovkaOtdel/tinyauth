@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -657,6 +659,104 @@ func TestOIDCService_ConsentIdentity(t *testing.T) {
 				assert.Equal(t, "profile", updated.Scope)
 				assert.Equal(t, "openid", original.Scope)
 			}
+		})
+	}
+}
+
+func unsignedAuthorizeJWT(t *testing.T, claims jwt.MapClaims) string {
+	t.Helper()
+
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`))
+
+	payload, err := json.Marshal(claims)
+	require.NoError(t, err)
+
+	return header + "." + base64.RawURLEncoding.EncodeToString(payload) + "."
+}
+
+func TestOIDCService_DecodeAuthorizeJWT(t *testing.T) {
+	const issuer = "https://tinyauth.example.com"
+	svc := &OIDCService{issuer: issuer}
+
+	future := float64(time.Now().Add(time.Hour).Unix())
+	past := float64(time.Now().Add(-time.Hour).Unix())
+
+	cases := []struct {
+		name       string
+		claims     jwt.MapClaims
+		wantErr    bool
+		errIs      error
+		wantMaxAge string
+	}{
+		{
+			name:   "plain parameters round trip",
+			claims: jwt.MapClaims{"scope": "openid", "response_type": "code", "client_id": "myclient", "redirect_uri": "https://app.example.com/callback", "state": "abc"},
+		},
+		{
+			name:       "numeric max_age is kept",
+			claims:     jwt.MapClaims{"client_id": "myclient", "max_age": float64(0)},
+			wantMaxAge: "0",
+		},
+		{
+			name:       "string max_age is kept",
+			claims:     jwt.MapClaims{"client_id": "myclient", "max_age": "3600"},
+			wantMaxAge: "3600",
+		},
+		{
+			name:    "expired object is rejected",
+			claims:  jwt.MapClaims{"client_id": "myclient", "exp": past},
+			wantErr: true,
+			errIs:   jwt.ErrTokenExpired,
+		},
+		{
+			name:   "unexpired object is accepted",
+			claims: jwt.MapClaims{"client_id": "myclient", "exp": future},
+		},
+		{
+			name:    "issuer that is not the client is rejected",
+			claims:  jwt.MapClaims{"client_id": "myclient", "iss": "otherclient"},
+			wantErr: true,
+		},
+		{
+			name:   "issuer matching the client is accepted",
+			claims: jwt.MapClaims{"client_id": "myclient", "iss": "myclient"},
+		},
+		{
+			name:   "audience with the issuer is accepted",
+			claims: jwt.MapClaims{"client_id": "myclient", "aud": issuer},
+		},
+		{
+			name:   "audience with the authorize endpoint is accepted",
+			claims: jwt.MapClaims{"client_id": "myclient", "aud": issuer + "/authorize"},
+		},
+		{
+			name:    "audience for another provider is rejected",
+			claims:  jwt.MapClaims{"client_id": "myclient", "aud": "https://other.example.com"},
+			wantErr: true,
+		},
+		{
+			name:   "audience list containing the issuer is accepted",
+			claims: jwt.MapClaims{"client_id": "myclient", "aud": []string{"https://other.example.com", issuer}},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := svc.DecodeAuthorizeJWT(unsignedAuthorizeJWT(t, tc.claims))
+
+			if tc.wantErr {
+				require.Error(t, err)
+
+				if tc.errIs != nil {
+					assert.ErrorIs(t, err, tc.errIs)
+				}
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantMaxAge, req.MaxAge)
+			assert.Equal(t, "myclient", req.ClientID)
 		})
 	}
 }
