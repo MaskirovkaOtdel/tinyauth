@@ -1,8 +1,8 @@
 -- Old sessions and username-only consents cannot be attributed to an identity.
 DROP TABLE IF EXISTS "sessions";
-DROP TABLE "oidc_consents";
+DROP TABLE IF EXISTS "oidc_consents";
 
-CREATE TABLE "tinyauth_context" (
+CREATE TABLE IF NOT EXISTS "tinyauth_context" (
     "id" BIGINT PRIMARY KEY CHECK ("id" = 1),
     "linking_mode" TEXT NOT NULL
 );
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS "sessions" (
     FOREIGN KEY("identity_uuid") REFERENCES "identities"("uuid") ON DELETE CASCADE
 );
 
-CREATE TABLE "oidc_consents" (
+CREATE TABLE IF NOT EXISTS "oidc_consents" (
     "identity_uuid" TEXT NOT NULL,
     "client_id" TEXT NOT NULL,
     "scope" TEXT NOT NULL,

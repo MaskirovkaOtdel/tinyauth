@@ -1,5 +1,5 @@
-DROP TABLE "tinyauth_context";
-DROP TABLE "oidc_consents";
+DROP TABLE IF EXISTS "tinyauth_context";
+DROP TABLE IF EXISTS "oidc_consents";
 DROP TABLE IF EXISTS "sessions";
 DROP TABLE IF EXISTS "identities";
 DROP TABLE IF EXISTS "users";
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS "sessions" (
     "oauth_sub" TEXT NULL
 );
 
-CREATE TABLE "oidc_consents" (
+CREATE TABLE IF NOT EXISTS "oidc_consents" (
     "username" TEXT NOT NULL,
     "client_id" TEXT NOT NULL,
     "scope" TEXT NOT NULL,
