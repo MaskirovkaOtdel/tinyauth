@@ -169,16 +169,39 @@ func (app *BootstrapApp) serveHTTP(ctx context.Context) error {
 	return app.serve(listener, server, ctx, "http")
 }
 
-func (app *BootstrapApp) serveUnix(ctx context.Context) error {
-	_, err := os.Stat(app.config.Server.SocketPath)
+// removeStaleSocket deletes a leftover socket file at the given path so the
+// listener can be created. It refuses to touch anything that is not a socket,
+// since the path comes from user configuration and a typo should not cost
+// someone an unrelated file.
+func removeStaleSocket(socketPath string) error {
+	info, err := os.Stat(socketPath)
 
-	if err == nil {
-		app.log.App.Info().Msgf("Removing existing socket file %s", app.config.Server.SocketPath)
-		err := os.Remove(app.config.Server.SocketPath)
-
-		if err != nil {
-			return fmt.Errorf("failed to remove existing socket file: %w", err)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
 		}
+
+		return fmt.Errorf("failed to stat socket path: %w", err)
+	}
+
+	if info.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("refusing to remove non-socket file at socket path %s", socketPath)
+	}
+
+	err = os.Remove(socketPath)
+
+	if err != nil {
+		return fmt.Errorf("failed to remove existing socket file: %w", err)
+	}
+
+	return nil
+}
+
+func (app *BootstrapApp) serveUnix(ctx context.Context) error {
+	err := removeStaleSocket(app.config.Server.SocketPath)
+
+	if err != nil {
+		return err
 	}
 
 	app.log.App.Info().Msgf("Starting server on unix socket %s", app.config.Server.SocketPath)
