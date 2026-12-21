@@ -235,7 +235,19 @@ func (controller *OIDCController) authorize(c *gin.Context) {
 		return
 	}
 
-	ticket := controller.oidc.CreateAuthorizeRequestTicket(*req)
+	ticket, err := controller.oidc.CreateAuthorizeRequestTicket(*req)
+
+	if err != nil {
+		controller.authorizeError(c, authorizeErrorParams{
+			err:           err,
+			reason:        "Failed to create authorize request ticket",
+			reasonPublic:  "Something went wrong while processing the request",
+			callback:      req.RedirectURI,
+			callbackError: "server_error",
+			state:         req.State,
+		})
+		return
+	}
 
 	values := AuthorizeScreenParams{
 		LoginFor:   FrontendLoginForOIDC,

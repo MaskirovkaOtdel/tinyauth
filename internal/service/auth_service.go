@@ -78,7 +78,13 @@ func NewAuthService(i AuthServiceInput) (*AuthService, error) {
 	}
 
 	// dummy hash
-	dummyHash, err := bcrypt.GenerateFromPassword([]byte(utils.GenerateSecureString(8)), bcrypt.DefaultCost)
+	dummySecret, err := utils.GenerateSecureString(8)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate dummy secret: %w", err)
+	}
+
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte(dummySecret), bcrypt.DefaultCost)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate dummy hash: %w", err)

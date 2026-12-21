@@ -43,14 +43,19 @@ func (s *CSRFService) hash(token string) string {
 	return base64.URLEncoding.EncodeToString(hasher.Sum(nil))
 }
 
-func (s *CSRFService) Cookie() *http.Cookie {
-	token := utils.GenerateSecureString(32)
+func (s *CSRFService) Cookie() (*http.Cookie, error) {
+	token, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return nil, err
+	}
+
 	cookie := s.auth.CreateCookie(CreateCookieParams{
 		Name:      s.runtime.CSRFCookieName,
 		Value:     token,
 		ExpiresAt: time.Now().Add(1 * time.Hour),
 	})
-	return cookie
+	return cookie, nil
 }
 
 func (s *CSRFService) Verify(c *gin.Context) error {

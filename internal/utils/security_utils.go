@@ -112,10 +112,14 @@ func GenerateUUID(str string) string {
 	return uuid.String()
 }
 
-func GenerateSecureString(length int) string {
+func GenerateSecureString(length int) (string, error) {
 	src := make([]byte, length)
-	rand.Read(src)
-	return base64.RawURLEncoding.EncodeToString(src)[:length]
+
+	if _, err := rand.Read(src); err != nil {
+		return "", fmt.Errorf("failed to read random bytes: %w", err)
+	}
+
+	return base64.RawURLEncoding.EncodeToString(src)[:length], nil
 }
 
 func ParseBasicAuth(auth string) (username, password string, ok bool) {

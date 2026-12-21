@@ -158,3 +158,14 @@ func TestGenerateUUID(t *testing.T) {
 	id3 := utils.GenerateUUID("differentstring")
 	assert.NotEqual(t, id2, id3)
 }
+
+func TestGenerateSecureString(t *testing.T) {
+	first, err := utils.GenerateSecureString(32)
+	require.NoError(t, err)
+	assert.Len(t, first, 32)
+
+	second, err := utils.GenerateSecureString(32)
+	require.NoError(t, err)
+	assert.Len(t, second, 32)
+	assert.NotEqual(t, first, second)
+}

@@ -444,7 +444,11 @@ func (service *OIDCService) CreateCode(req AuthorizeRequest, userContext model.U
 	if err != nil {
 		return "", err
 	}
-	code := utils.GenerateSecureString(32)
+	code, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return "", err
+	}
 
 	userinfo := service.userinfoFromContext(userContext)
 	userinfo.Subject = sub
@@ -644,8 +648,17 @@ func (service *OIDCService) GenerateAccessToken(params GenerateAccessTokenParams
 		return nil, err
 	}
 
-	accessToken := utils.GenerateSecureString(32)
-	refreshToken := utils.GenerateSecureString(32)
+	accessToken, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return nil, err
+	}
+
+	refreshToken, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return nil, err
+	}
 
 	tokenExpiresAt := time.Now().Add(time.Duration(service.config.Auth.SessionExpiry) * time.Second).Unix()
 
@@ -736,8 +749,17 @@ func (service *OIDCService) RefreshAccessToken(ctx context.Context, refreshToken
 		return nil, err
 	}
 
-	accessToken := utils.GenerateSecureString(32)
-	newRefreshToken := utils.GenerateSecureString(32)
+	accessToken, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return nil, err
+	}
+
+	newRefreshToken, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return nil, err
+	}
 
 	tokenExpiresAt := time.Now().Add(time.Duration(service.config.Auth.SessionExpiry) * time.Second).Unix()
 	refreshTokenExpiresAt := time.Now().Add(time.Duration(service.config.Auth.SessionExpiry*2) * time.Second).Unix()
@@ -1010,12 +1032,16 @@ func (service *OIDCService) DeleteSessionBySub(ctx context.Context, sub string) 
 	return store.DeleteOIDCSessionBySub(ctx, sub)
 }
 
-func (service *OIDCService) CreateAuthorizeRequestTicket(req AuthorizeRequest) string {
-	ticket := utils.GenerateSecureString(32)
+func (service *OIDCService) CreateAuthorizeRequestTicket(req AuthorizeRequest) (string, error) {
+	ticket, err := utils.GenerateSecureString(32)
+
+	if err != nil {
+		return "", err
+	}
 
 	service.caches.authorize.Set(ticket, req, 10*time.Minute)
 
-	return ticket
+	return ticket, nil
 }
 
 func (service *OIDCService) GetAuthorizeRequestByTicket(ticket string) (*AuthorizeRequest, bool) {

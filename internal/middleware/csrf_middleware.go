@@ -67,7 +67,18 @@ func (m *CSRFMiddleware) Middleware() gin.HandlerFunc {
 
 		if matchesCSRFRoute(csrfIncludePaths, method, route) {
 			if err != nil || secret == "" {
-				cookie := m.csrf.Cookie()
+				cookie, err := m.csrf.Cookie()
+
+				if err != nil {
+					c.Header("Cache-Control", "no-store")
+
+					c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+						"status":  http.StatusInternalServerError,
+						"message": "Internal server error",
+					})
+					return
+				}
+
 				http.SetCookie(c.Writer, cookie)
 
 				secret = cookie.Value

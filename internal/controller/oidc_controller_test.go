@@ -295,12 +295,13 @@ func TestOIDCController(t *testing.T) {
 			description: "Basic Auth cannot skip consent or complete a trusted client's ticket",
 			middlewares: []gin.HandlerFunc{contextMiddleware},
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					ClientID:     "trusted-client-id",
 					ResponseType: "code",
 					Scope:        "openid",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest(http.MethodGet, "/api/oidc/skip-consent?oidc_ticket="+ticket, nil)
 				req.SetBasicAuth("testuser", "password")
@@ -401,13 +402,14 @@ func TestOIDCController(t *testing.T) {
 				})
 				require.NoError(t, err)
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 					Prompt:       "none",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -425,12 +427,13 @@ func TestOIDCController(t *testing.T) {
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				require.NoError(t, store.DeleteOIDCConsentByClientID(ctx, "some-client-id"))
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -448,12 +451,13 @@ func TestOIDCController(t *testing.T) {
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				require.NoError(t, store.DeleteOIDCConsentByClientID(ctx, "trusted-client-id"))
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "trusted-client-id",
 					RedirectURI:  "https://trusted.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -479,12 +483,13 @@ func TestOIDCController(t *testing.T) {
 				})
 				require.NoError(t, err)
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -506,12 +511,13 @@ func TestOIDCController(t *testing.T) {
 				})
 				require.NoError(t, err)
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -533,12 +539,13 @@ func TestOIDCController(t *testing.T) {
 				})
 				require.NoError(t, err)
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -562,12 +569,13 @@ func TestOIDCController(t *testing.T) {
 				})
 				require.NoError(t, err)
 
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				req := httptest.NewRequest("GET", "/api/oidc/skip-consent?oidc_ticket="+url.QueryEscape(ticket), nil)
 				router.ServeHTTP(recorder, req)
@@ -674,13 +682,14 @@ func TestOIDCController(t *testing.T) {
 			description: "Authorize complete returns a redirect URI with a code on success",
 			middlewares: []gin.HandlerFunc{authedUser},
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid profile",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 					State:        "state-123",
 				})
+				require.NoError(t, err)
 
 				body, err := json.Marshal(AuthorizeCompleteRequest{Ticket: ticket})
 				require.NoError(t, err)
@@ -703,12 +712,13 @@ func TestOIDCController(t *testing.T) {
 			description: "Authorize complete deletes the ticket on success",
 			middlewares: []gin.HandlerFunc{authedUser},
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid",
 					ResponseType: "code",
 					ClientID:     "some-client-id",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				body, err := json.Marshal(AuthorizeCompleteRequest{Ticket: ticket})
 				require.NoError(t, err)
@@ -727,12 +737,13 @@ func TestOIDCController(t *testing.T) {
 			description: "Authorize complete deletes the ticket even when the client is unknown",
 			middlewares: []gin.HandlerFunc{authedUser},
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
-				ticket := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+				ticket, err := oidcService.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 					Scope:        "openid",
 					ResponseType: "code",
 					ClientID:     "unknown-client",
 					RedirectURI:  "https://test.example.com/callback",
 				})
+				require.NoError(t, err)
 
 				body, err := json.Marshal(AuthorizeCompleteRequest{Ticket: ticket})
 				require.NoError(t, err)
@@ -1522,12 +1533,13 @@ func TestOIDCController_LinkedLocalIdentity(t *testing.T) {
 			_, err = oidc.UpsertOIDCConsent(t.Context(), tc.grant, "openid profile", "some-client-id")
 			require.NoError(t, err)
 
-			ticket := oidc.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
+			ticket, err := oidc.CreateAuthorizeRequestTicket(service.AuthorizeRequest{
 				Scope:        "openid profile",
 				ResponseType: "code",
 				ClientID:     "some-client-id",
 				RedirectURI:  "https://test.example.com/callback",
 			})
+			require.NoError(t, err)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/oidc/skip-consent?oidc_ticket="+ticket, nil)
 			recorder := httptest.NewRecorder()

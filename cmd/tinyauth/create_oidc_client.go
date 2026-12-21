@@ -34,7 +34,13 @@ func createOidcClientCmd() *cli.Command {
 
 			u := uuid.New()
 			clientId := u.String()
-			clientSecret := "ta-" + utils.GenerateSecureString(61)
+			generatedSecret, err := utils.GenerateSecureString(61)
+
+			if err != nil {
+				return err
+			}
+
+			clientSecret := "ta-" + generatedSecret
 
 			uclientName := strings.ToUpper(clientName)
 			lclientName := strings.ToLower(clientName)
