@@ -44,10 +44,10 @@ func (app *BootstrapApp) setupRouter() error {
 	}
 
 	middlewareProvideFor := []any{
+		middleware.NewZerologMiddleware,
 		middleware.NewCSRFMiddleware,
 		middleware.NewContextMiddleware,
 		middleware.NewUIMiddleware,
-		middleware.NewZerologMiddleware,
 	}
 
 	for _, provider := range middlewareProvideFor {
@@ -67,11 +67,13 @@ func (app *BootstrapApp) setupRouter() error {
 		ZerologMiddleware *middleware.ZerologMiddleware
 	}
 
+	// The access logger runs first so requests aborted by a later
+	// middleware, such as CSRF rejections and UI responses, are still logged.
 	err := app.dig.Invoke(func(mi middlewareInput) {
+		engine.Use(mi.ZerologMiddleware.Middleware())
 		engine.Use(mi.CSRFMiddleware.Middleware())
 		engine.Use(mi.ContextMiddleware.Middleware())
 		engine.Use(mi.UIMiddleware.Middleware())
-		engine.Use(mi.ZerologMiddleware.Middleware())
 	})
 
 	if err != nil {
