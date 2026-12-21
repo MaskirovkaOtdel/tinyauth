@@ -173,9 +173,46 @@ func scopeStructs(pkg *types.Package) (names []string, byName map[string]*types.
 	return
 }
 
-// validateStoreCoverage checks that every method declared in repository.Store
-// exists on *Queries in the driver package. Missing methods are reported by
-// name so the developer knows exactly which SQL queries need to be added.
+// coverageDiff compares the method names declared in repository.Store with
+// the methods available on a driver's *Queries. It returns the Store methods
+// missing from *Queries and the *Queries methods that are not part of the
+// Store interface. WithTx is excluded because the wrapper never exposes it
+// as a Store method.
+func coverageDiff(storeMethods, queriesMethods []string) (missing, extra []string) {
+	queriesSet := make(map[string]bool, len(queriesMethods))
+	for _, name := range queriesMethods {
+		if name != "WithTx" {
+			queriesSet[name] = true
+		}
+	}
+
+	storeSet := make(map[string]bool, len(storeMethods))
+	for _, name := range storeMethods {
+		storeSet[name] = true
+
+		if !queriesSet[name] {
+			missing = append(missing, name)
+		}
+	}
+
+	for name := range queriesSet {
+		if !storeSet[name] {
+			extra = append(extra, name)
+		}
+	}
+
+	sort.Strings(missing)
+	sort.Strings(extra)
+
+	return missing, extra
+}
+
+// validateStoreCoverage checks that the methods declared in repository.Store
+// and the methods on *Queries in the driver package are exactly the same set.
+// Missing methods are reported by name so the developer knows exactly which
+// SQL queries need to be added, and extra methods are reported so a query
+// added to the .sql sources cannot silently diverge from the Store interface
+// that services are tested against.
 func validateStoreCoverage(driverPkg, repoPkg *types.Package) error {
 	queriesObj := driverPkg.Scope().Lookup("Queries")
 	if queriesObj == nil {
@@ -183,9 +220,9 @@ func validateStoreCoverage(driverPkg, repoPkg *types.Package) error {
 	}
 	queriesNamed := queriesObj.Type().(*types.Named)
 	queriesMS := types.NewMethodSet(types.NewPointer(queriesNamed))
-	queriesMethods := make(map[string]bool)
+	queriesMethods := make([]string, 0, queriesMS.Len())
 	for m := range queriesMS.Methods() {
-		queriesMethods[m.Obj().Name()] = true
+		queriesMethods = append(queriesMethods, m.Obj().Name())
 	}
 
 	storeObj := repoPkg.Scope().Lookup("Store")
@@ -197,19 +234,27 @@ func validateStoreCoverage(driverPkg, repoPkg *types.Package) error {
 		return fmt.Errorf("repository.Store is not an interface")
 	}
 
-	var missing []string
+	storeMethods := make([]string, 0, storeIface.NumMethods())
 	for method := range storeIface.Methods() {
-		if name := method.Name(); !queriesMethods[name] {
-			missing = append(missing, name)
-		}
+		storeMethods = append(storeMethods, method.Name())
 	}
+
+	missing, extra := coverageDiff(storeMethods, queriesMethods)
+
 	if len(missing) > 0 {
-		sort.Strings(missing)
 		return fmt.Errorf(
 			"driver *Queries is missing %d method(s) required by repository.Store:\n  - %s\n\nRun sqlc generate to regenerate query methods, or add the missing SQL queries",
 			len(missing), strings.Join(missing, "\n  - "),
 		)
 	}
+
+	if len(extra) > 0 {
+		return fmt.Errorf(
+			"driver *Queries has %d method(s) not declared in repository.Store:\n  - %s\n\nAdd the missing method(s) to the Store interface in internal/repository/store.go, or remove the SQL queries",
+			len(extra), strings.Join(extra, "\n  - "),
+		)
+	}
+
 	return nil
 }
 
