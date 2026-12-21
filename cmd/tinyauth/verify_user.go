@@ -51,7 +51,7 @@ func verifyUserCmd() *cli.Command {
 		if tCfg.Interactive {
 			form := huh.NewForm(
 				huh.NewGroup(
-					huh.NewInput().Title("User (username:hash:totp)").Value(&tCfg.User).Validate((func(s string) error {
+					huh.NewInput().Title("User (username:hash:totp)").EchoMode(huh.EchoModePassword).Value(&tCfg.User).Validate((func(s string) error {
 						if s == "" {
 							return errors.New("user cannot be empty")
 						}
@@ -69,7 +69,7 @@ func verifyUserCmd() *cli.Command {
 						}
 						return nil
 					})),
-					huh.NewInput().Title("TOTP Code (optional)").Value(&tCfg.Totp),
+					huh.NewInput().Title("TOTP Code (optional)").EchoMode(huh.EchoModePassword).Value(&tCfg.Totp),
 				),
 			)
 

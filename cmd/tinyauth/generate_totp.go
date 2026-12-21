@@ -46,7 +46,7 @@ func generateTotpCmd() *cli.Command {
 		if tCfg.Interactive {
 			form := huh.NewForm(
 				huh.NewGroup(
-					huh.NewInput().Title("Current user (username:hash)").Value(&tCfg.User).Validate((func(s string) error {
+					huh.NewInput().Title("Current user (username:hash)").EchoMode(huh.EchoModePassword).Value(&tCfg.User).Validate((func(s string) error {
 						if s == "" {
 							return errors.New("user cannot be empty")
 						}
