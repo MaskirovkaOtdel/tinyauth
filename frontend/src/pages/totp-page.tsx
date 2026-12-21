@@ -30,6 +30,7 @@ export const TotpPage = () => {
   const formId = useId();
 
   const redirectTimer = useRef<number | null>(null);
+  const submitGuardRef = useRef(false);
 
   const searchParams = new URLSearchParams(search);
   const screenParams = useScreenParams(searchParams);
@@ -58,11 +59,22 @@ export const TotpPage = () => {
       }, 500);
     },
     onError: () => {
+      submitGuardRef.current = false;
+
       toast.error(t("totpFailTitle"), {
         description: t("totpFailSubtitle"),
       });
     },
   });
+
+  const handleSubmit = (values: TotpSchema) => {
+    if (submitGuardRef.current || totpMutation.isPending) {
+      return;
+    }
+
+    submitGuardRef.current = true;
+    totpMutation.mutate(values);
+  };
 
   useEffect(() => {
     return () => {
@@ -86,10 +98,7 @@ export const TotpPage = () => {
         <CardDescription>{t("totpSubtitle")}</CardDescription>
       </CardHeader>
       <CardContent>
-        <TotpForm
-          formId={formId}
-          onSubmit={(values) => totpMutation.mutate(values)}
-        />
+        <TotpForm formId={formId} onSubmit={handleSubmit} />
       </CardContent>
       <CardFooter>
         <Button
