@@ -32,37 +32,53 @@ func TestOIDCController(t *testing.T) {
 	ctx := context.TODO()
 	dg := ding.New(ctx)
 
-	tdb, err := test.NewTestDatabase()
-	require.NoError(t, err)
+	// Each case gets its own database, store and service instance so the
+	// results do not depend on execution order or on state an earlier
+	// case left behind. The setup runs once before the table is built
+	// (the cases read store and oidcService when they run) and then
+	// again at the start of every case.
+	var store repository.Store
+	var oidcService *service.OIDCService
 
-	storeFactory := service.NewStoreFactory(service.StoreFactoryInput{
-		DatabaseType: model.DatabaseTypeSQLite,
-		Database:     tdb.DB(),
-	})
-
-	store, err := storeFactory.ProvideStore()
-	require.NoError(t, err)
-
-	for _, username := range []string{"testuser", "otheruser"} {
-		_, err = store.CreateUser(ctx, repository.CreateUserParams{
-			UUID: username, Username: username, Email: username + "@example.com", Name: username,
-		})
+	setup := func(t *testing.T) {
+		tdb, err := test.NewTestDatabase()
 		require.NoError(t, err)
-		_, err = store.CreateIdentity(ctx, repository.CreateIdentityParams{
-			UUID: "identity-" + username, UserUUID: username, ProviderType: "local",
-			Provider: "local", ProviderUserID: "local:" + username, ContextJSON: `{}`,
+
+		t.Cleanup(func() {
+			tdb.Close()
+		})
+
+		storeFactory := service.NewStoreFactory(service.StoreFactoryInput{
+			DatabaseType: model.DatabaseTypeSQLite,
+			Database:     tdb.DB(),
+		})
+
+		store, err = storeFactory.ProvideStore()
+		require.NoError(t, err)
+
+		for _, username := range []string{"testuser", "otheruser"} {
+			_, err = store.CreateUser(ctx, repository.CreateUserParams{
+				UUID: username, Username: username, Email: username + "@example.com", Name: username,
+			})
+			require.NoError(t, err)
+			_, err = store.CreateIdentity(ctx, repository.CreateIdentityParams{
+				UUID: "identity-" + username, UserUUID: username, ProviderType: "local",
+				Provider: "local", ProviderUserID: "local:" + username, ContextJSON: `{}`,
+			})
+			require.NoError(t, err)
+		}
+
+		oidcService, err = service.NewOIDCService(service.OIDCServiceInput{
+			Log:          log,
+			Config:       &cfg,
+			Runtime:      &runtime,
+			StoreFactory: storeFactory,
+			Ding:         dg,
 		})
 		require.NoError(t, err)
 	}
 
-	oidcService, err := service.NewOIDCService(service.OIDCServiceInput{
-		Log:          log,
-		Config:       &cfg,
-		Runtime:      &runtime,
-		StoreFactory: storeFactory,
-		Ding:         dg,
-	})
-	require.NoError(t, err)
+	setup(t)
 	auth, err := service.NewAuthService(service.AuthServiceInput{
 		Log: log, Config: &cfg, Runtime: &runtime, Ding: dg,
 	})
@@ -1382,6 +1398,8 @@ func TestOIDCController(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
+			setup(t)
+
 			router := gin.Default()
 			gin.SetMode(gin.TestMode)
 
@@ -1409,10 +1427,6 @@ func TestOIDCController(t *testing.T) {
 			tt.run(t, router, recorder)
 		})
 	}
-
-	t.Cleanup(func() {
-		tdb.Close()
-	})
 }
 
 func TestOIDCController_LinkedLocalIdentity(t *testing.T) {
