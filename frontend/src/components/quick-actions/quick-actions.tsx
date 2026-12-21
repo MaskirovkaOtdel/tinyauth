@@ -68,6 +68,21 @@ export const QuickActions = () => {
     i18n.language as SupportedLanguage,
   );
 
+  // Keep the checkmark on the language that is actually active. The state
+  // starts as a snapshot from before async detection settles and a failed
+  // locale load leaves i18n on the previous language, so resync from the
+  // languageChanged event instead of trusting the optimistic update.
+  useEffect(() => {
+    const syncLanguage = (lng: string) =>
+      setLanguage(lng as SupportedLanguage);
+    i18n.on("languageChanged", syncLanguage);
+    syncLanguage(i18n.language);
+
+    return () => {
+      i18n.off("languageChanged", syncLanguage);
+    };
+  }, []);
+
   const redirectTimer = useRef<number | null>(null);
   const searchParams = new URLSearchParams(search);
   const screenParams = useScreenParams(searchParams);
@@ -154,8 +169,13 @@ export const QuickActions = () => {
     : null;
 
   const handleSelect = (option: string) => {
-    setLanguage(option as SupportedLanguage);
-    i18n.changeLanguage(option as SupportedLanguage);
+    // changeLanguage lazy-loads the locale and can fail; the languageChanged
+    // listener above moves the checkmark only once the new language is
+    // actually active, and a failed load just logs instead of surfacing as
+    // an unhandled rejection.
+    i18n
+      .changeLanguage(option as SupportedLanguage)
+      .catch((error) => console.error("Failed to change language", error));
   };
 
   const themes = [
