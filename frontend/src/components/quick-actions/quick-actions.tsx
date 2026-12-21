@@ -114,7 +114,9 @@ export const QuickActions = () => {
 
     if (auth.providerId === "tailscale") {
       return {
-        name: `Tailscale (${tailscale.nodeName})`,
+        name: t("quickActionsProviderTailscale", {
+          device: tailscale.nodeName,
+        }),
         icon: <TailscaleIcon className={iconStyles} />,
       };
     }

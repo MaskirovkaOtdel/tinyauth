@@ -103,5 +103,6 @@
   "quickActionsTitle": "Quick Actions",
   "quickActionsProviderLocal": "Local",
   "quickActionsProviderLDAP": "LDAP",
-  "quickActionsProviderOAuth": "{{provider}} OAuth"
+  "quickActionsProviderOAuth": "{{provider}} OAuth",
+  "quickActionsProviderTailscale": "Tailscale ({{device}})"
 }
