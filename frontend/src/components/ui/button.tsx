@@ -44,6 +44,7 @@ function Button({
   size,
   asChild = false,
   loading = false,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -58,9 +59,11 @@ function Button({
         data-slot="button"
         className={cn(buttonVariants({ variant, size, className }))}
         disabled
+        aria-busy="true"
         {...props}
       >
         <Loader2 className="animate-spin" />
+        <span className="sr-only">{children}</span>
       </Comp>
     );
   }
@@ -70,7 +73,9 @@ function Button({
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {children}
+    </Comp>
   );
 }
 
