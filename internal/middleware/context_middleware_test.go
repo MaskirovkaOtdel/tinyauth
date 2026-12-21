@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/steveiliop56/ding"
@@ -171,8 +170,10 @@ func TestContextMiddleware(t *testing.T) {
 		{
 			description: "Expired session cookie yields no context",
 			run: func(t *testing.T, args runArgs) {
-				// modify the expiry to 1 second (it's a pointer, so the session service will use it)
-				args.cfg.Auth.SessionExpiry = 1
+				// seed the session with a negative expiry so it is already
+				// expired the moment it is created (it's a pointer, so the
+				// session service will use it); no wall-clock wait needed
+				args.cfg.Auth.SessionExpiry = -1
 				uuid := seedSession(t, args, model.UserContext{
 					Authenticated: true,
 					Provider:      model.ProviderLocal,
@@ -186,9 +187,6 @@ func TestContextMiddleware(t *testing.T) {
 
 				// reset it back to 10 seconds
 				args.cfg.Auth.SessionExpiry = 10
-
-				// wait 2 seconds just to be sure it expired
-				time.Sleep(2 * time.Second)
 
 				req := httptest.NewRequest("GET", "/api/test", nil)
 				req.AddCookie(&http.Cookie{Name: "tinyauth-session", Value: uuid})
