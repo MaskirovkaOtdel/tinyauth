@@ -1,4 +1,4 @@
-appUrl: http://tinyauth.127.0.0.1.sslip.io
+appUrl: https://tinyauth.127.0.0.1.sslip.io
 
 log:
   level: debug
@@ -20,3 +20,22 @@ apps:
       allow: /foo
     users:
       allow: user1
+
+# OIDC provider configuration. The issuer is derived from appUrl, which must
+# be https for the OIDC service to start (see NewOIDCService), so appUrl above
+# uses https and the Caddyfile serves the tinyauth host over https with an
+# internal CA certificate. privateKeyPath/publicKeyPath are intentionally
+# unset: the built-in defaults apply (./tinyauth_oidc_key locally,
+# /data/oidc/key.pem in Docker) and the server generates the key pair on
+# first start.
+oidc:
+  clients:
+    e2e-client:
+      clientId: e2e-client
+      clientSecret: e2e-secret
+      name: "E2E Test Client"
+      # trusted is false on purpose so the consent screen is shown
+      trusted: false
+      trustedRedirectUris:
+        # no server listens here, the spec intercepts the redirect
+        - http://oidc-test.127.0.0.1.sslip.io/callback

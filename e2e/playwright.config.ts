@@ -14,6 +14,8 @@ export default defineConfig({
   use: {
     trace: 'on-first-retry',
     video: 'on',
+    // the tinyauth host is served with a Caddy internal CA certificate
+    ignoreHTTPSErrors: true,
   },
   projects: [
     {

@@ -1,5 +1,8 @@
 {
-	auto_https off
+	# The tinyauth host is also served over https below (the OIDC issuer
+	# derived from appUrl must be https). Keep the plain http sites working
+	# as-is instead of redirecting them to https.
+	auto_https disable_redirects
 }
 
 http://whoami.127.0.0.1.sslip.io {
@@ -11,5 +14,14 @@ http://whoami.127.0.0.1.sslip.io {
 }
 
 http://tinyauth.127.0.0.1.sslip.io {
+	reverse_proxy tinyauth:3000
+}
+
+# OIDC issuer endpoint. The certificate comes from Caddy's internal CA, so
+# browsers and API clients must ignore TLS errors (the Playwright config
+# does). The tinyauth container itself still speaks plain http on the
+# internal network.
+https://tinyauth.127.0.0.1.sslip.io {
+	tls internal
 	reverse_proxy tinyauth:3000
 }
