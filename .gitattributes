@@ -1,0 +1,4 @@
+# Shell scripts must keep LF line endings: Git for Windows checks files out with
+# core.autocrlf=true by default, and a CRLF shebang line stops the hook from running.
+.githooks/pre-commit text eol=lf
+*.sh text eol=lf
