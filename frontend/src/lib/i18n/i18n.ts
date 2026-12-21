@@ -21,4 +21,11 @@ i18n
     },
   });
 
+const updateDocumentLang = () => {
+  document.documentElement.lang = i18n.language;
+};
+
+i18n.on("languageChanged", updateDocumentLang);
+updateDocumentLang();
+
 export default i18n;

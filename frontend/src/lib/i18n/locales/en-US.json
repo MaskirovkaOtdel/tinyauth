@@ -66,6 +66,7 @@
   "goToCorrectDomainTitle": "Go to correct domain",
   "authorizeTitle": "Authorize",
   "authorizeCardTitle": "Continue to {{app}}?",
+  "authorizeUnknownApp": "Unknown",
   "authorizeSubtitle": "Would you like to continue to this app? Please carefully review the permissions requested by the app.",
   "authorizeSubtitleOAuth": "Would you like to continue to this app?",
   "authorizeLoadingTitle": "Loading...",
