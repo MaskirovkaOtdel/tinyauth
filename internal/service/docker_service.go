@@ -277,10 +277,25 @@ func (docker *DockerService) monitor(ctx context.Context) {
 }
 
 func (docker *DockerService) Lookup(locator func(name string, app *model.App)) error {
+	type entry struct {
+		name string
+		app  model.App
+	}
+
+	// Snapshot under the lock so the locator runs unlocked. A locator that
+	// calls back into the service would otherwise deadlock on a nested read
+	// lock once a writer queues under sync.RWMutex.
 	docker.mu.RLock()
-	for app, config := range docker.apps {
-		locator(app, &config)
+	snapshot := make([]entry, 0, len(docker.apps))
+	for name, app := range docker.apps {
+		snapshot = append(snapshot, entry{name: name, app: app})
 	}
 	docker.mu.RUnlock()
+
+	for _, item := range snapshot {
+		app := item.app
+		locator(item.name, &app)
+	}
+
 	return nil
 }

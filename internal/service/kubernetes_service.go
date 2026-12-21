@@ -218,13 +218,26 @@ func (k *KubernetesService) removeResource(meta ResourceMeta) {
 }
 
 func (k *KubernetesService) runLocator(locator func(name string, app *model.App)) {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
+	type entry struct {
+		name string
+		app  model.App
+	}
 
+	// Snapshot under the lock so the locator runs unlocked. A locator that
+	// calls back into the service would otherwise deadlock on a nested read
+	// lock once a writer queues under sync.RWMutex.
+	k.mu.RLock()
+	snapshot := make([]entry, 0)
 	for _, apps := range k.apps {
 		for name, app := range apps {
-			locator(name, &app)
+			snapshot = append(snapshot, entry{name: name, app: app})
 		}
+	}
+	k.mu.RUnlock()
+
+	for _, item := range snapshot {
+		app := item.app
+		locator(item.name, &app)
 	}
 }
 
