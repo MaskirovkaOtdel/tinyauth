@@ -25,7 +25,7 @@ import {
   searchParamsFromObject,
   useScreenParams,
 } from "@/lib/hooks/screen-params";
-import {useEffect, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import { z } from "zod";
 
 type Scope = {
@@ -125,6 +125,17 @@ export const AuthorizePage = () => {
     },
   });
 
+  // The authorize-complete call consumes the ticket, so it must only ever
+  // fire once. The effect below re-runs when the api instance changes (for
+  // example after a CSRF refresh), so guard the mutation with a ref that
+  // survives re-renders instead of relying on the effect running once.
+  const authorizeStartedRef = useRef(false);
+  const startAuthorize = useCallback(() => {
+    if (authorizeStartedRef.current) return;
+    authorizeStartedRef.current = true;
+    authorizeMutate();
+  }, [authorizeMutate]);
+
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -138,7 +149,7 @@ export const AuthorizePage = () => {
         const parsed = skipConsentResponseSchema.safeParse(res.data);
         if (!active || !parsed.success || !parsed.data.skipConsent) return;
         setAutoAuthorize(true);
-        authorizeMutate();
+        startAuthorize();
       } catch {
         // Fall back to manual consent on any failure (including abort).
       } finally {
@@ -152,7 +163,7 @@ export const AuthorizePage = () => {
       active = false;
       controller.abort();
     };
-  }, [api, authorizeMutate, screenParams.oidc_ticket]);
+  }, [api, startAuthorize, screenParams.oidc_ticket]);
 
   if (!isOidc || !screenParams.oidc_ticket || !screenParams.oidc_scope) {
     return (
@@ -212,7 +223,7 @@ export const AuthorizePage = () => {
       )}
       <CardFooter className="flex flex-col items-stretch gap-3">
         <Button
-          onClick={() => authorizeMutate()}
+          onClick={startAuthorize}
           loading={authorizePending || autoAuthorize || !skipConsentChecked}
         >
           {t("authorizeTitle")}
