@@ -118,10 +118,9 @@ export const AuthorizePage = () => {
       });
       window.location.replace(data.data.redirect_uri);
     },
-    onError: (error) => {
-      window.location.replace(
-        `/error?error=${encodeURIComponent(error.message)}`,
-      );
+    onError: () => {
+      // The error page only renders allowlisted codes, never raw text.
+      window.location.replace("/error?error=authorize_failed");
     },
   });
 
@@ -156,10 +155,7 @@ export const AuthorizePage = () => {
 
   if (!isOidc || !screenParams.oidc_ticket || !screenParams.oidc_scope) {
     return (
-      <Navigate
-        to={`/error?error=${encodeURIComponent(t("authorizeErrorInvalidParams"))}`}
-        replace
-      />
+      <Navigate to="/error?error=invalid_params" replace />
     );
   }
 

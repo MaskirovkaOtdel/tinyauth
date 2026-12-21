@@ -18,10 +18,24 @@ export const UnauthorizedPage = () => {
   const [loading, setLoading] = useState(false);
 
   const searchParams = new URLSearchParams(search);
-  const username = searchParams.get("username");
-  const resource = searchParams.get("resource");
+  // These values normally come from the backend redirect, but the URL is
+  // on the trusted auth origin and anyone can craft one, so strip angle
+  // brackets and control characters and cap the length before the
+  // values are interpolated into the message.
+  const cleanParam = (value: string | null, maxLength: number) =>
+    value
+      ? [...value]
+          .filter((ch) => {
+            const code = ch.codePointAt(0) ?? 0;
+            return code > 0x1f && code !== 0x7f && ch !== "<" && ch !== ">";
+          })
+          .join("")
+          .slice(0, maxLength)
+      : null;
+  const username = cleanParam(searchParams.get("username"), 64);
+  const resource = cleanParam(searchParams.get("resource"), 128);
   const groupErr = searchParams.get("groupErr");
-  const ip = searchParams.get("ip");
+  const ip = cleanParam(searchParams.get("ip"), 45);
 
   const handleRedirect = () => {
     setLoading(true);
