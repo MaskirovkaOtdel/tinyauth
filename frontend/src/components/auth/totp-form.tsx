@@ -1,4 +1,11 @@
-import { Form, FormControl, FormField, FormItem } from "../ui/form";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "../ui/form";
 import { Input } from "../ui/input";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -47,6 +54,7 @@ export const TotpForm = (props: Props) => {
           name="code"
           render={({ field }) => (
             <FormItem>
+              <FormLabel className="mb-2">{t("totpTitle")}</FormLabel>
               <FormControl>
                 <Input
                   {...field}
@@ -60,6 +68,7 @@ export const TotpForm = (props: Props) => {
                   className="text-center"
                 />
               </FormControl>
+              <FormMessage />
             </FormItem>
           )}
         />
