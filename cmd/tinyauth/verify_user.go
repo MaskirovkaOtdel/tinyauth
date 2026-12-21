@@ -63,7 +63,7 @@ func verifyUserCmd() *cli.Command {
 						}
 						return nil
 					})),
-					huh.NewInput().Title("Password").Value(&tCfg.Password).Validate((func(s string) error {
+					huh.NewInput().Title("Password").EchoMode(huh.EchoModePassword).Value(&tCfg.Password).Validate((func(s string) error {
 						if s == "" {
 							return errors.New("password cannot be empty")
 						}
