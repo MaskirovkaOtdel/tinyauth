@@ -390,6 +390,18 @@ func (c *Config) Validate() ValidateResult {
 		res.Warnings = append(res.Warnings, "Legacy username-based OIDC subject identifiers are enabled, this is insecure and will be removed in the next major release")
 	}
 
+	// warn on LDAP TLS verification disabled
+	if c.LDAP.Insecure {
+		res.Warnings = append(res.Warnings, "LDAP TLS certificate verification is disabled, this is insecure and should only be used with a trusted server")
+	}
+
+	// warn on OAuth TLS verification disabled
+	for name, provider := range c.OAuth.Providers {
+		if provider.Insecure {
+			res.Warnings = append(res.Warnings, "OAuth provider "+name+" has TLS certificate verification disabled, this is insecure and should only be used with a trusted server")
+		}
+	}
+
 	// fail on invalid auth linking mode
 	if !slices.Contains(supportedLinkingModes, c.Auth.LinkingMode) {
 		res.Errors = append(res.Errors, "Invalid linking mode, supported values are: "+strings.Join(supportedLinkingModes, ", "))
