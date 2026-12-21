@@ -45,7 +45,7 @@ services:
       - ./data:/data
     ports:
       - 3000:3000
-      - 4000:4000
+      - 127.0.0.1:4000:4000
     labels:
       traefik.enable: true
       traefik.http.middlewares.tinyauth.forwardauth.address: http://tinyauth-backend:3000/api/auth/traefik
