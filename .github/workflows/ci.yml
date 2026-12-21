@@ -61,6 +61,9 @@ jobs:
       - name: Run tests
         run: go test -coverprofile=coverage.txt -v ./...
 
+      - name: Run tests with race detector
+        run: make test-race
+
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
