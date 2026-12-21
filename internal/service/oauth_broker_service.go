@@ -42,8 +42,8 @@ type IOAuthService interface {
 	ID() string
 	NewRandom() string
 	GetAuthURL(state, verifier string) string
-	GetToken(code, verifier string) (*oauth2.Token, error)
-	GetUserinfo(token *oauth2.Token) (*model.Claims, error)
+	GetToken(ctx context.Context, code, verifier string) (*oauth2.Token, error)
+	GetUserinfo(ctx context.Context, token *oauth2.Token) (*model.Claims, error)
 	GetConfig() model.OAuthServiceConfig
 }
 
@@ -58,7 +58,7 @@ type OAuthBrokerService struct {
 	}
 }
 
-var presets = map[string]func(config model.OAuthServiceConfig, ctx context.Context) *OAuthService{
+var presets = map[string]func(config model.OAuthServiceConfig) *OAuthService{
 	"github": newGitHubOAuthService,
 	"google": newGoogleOAuthService,
 }
@@ -81,10 +81,10 @@ func NewOAuthBrokerService(i OAuthBrokerServiceInput) *OAuthBrokerService {
 
 	for name, cfg := range service.configs {
 		if presetFunc, exists := presets[name]; exists {
-			service.services[name] = presetFunc(cfg, i.Ctx)
+			service.services[name] = presetFunc(cfg)
 			service.log.App.Debug().Str("service", name).Msg("Loaded OAuth service from preset")
 		} else {
-			service.services[name] = NewOAuthService(cfg, name, i.Ctx)
+			service.services[name] = NewOAuthService(cfg, name)
 			service.log.App.Debug().Str("service", name).Msg("Loaded OAuth service from custom config")
 		}
 	}
@@ -156,14 +156,14 @@ func (broker *OAuthBrokerService) FlowAuthURL(flowId string) (string, bool) {
 	return flow.Service.GetAuthURL(flow.State, flow.Verifier), true
 }
 
-func (broker *OAuthBrokerService) FlowOAuthToken(flowId string, code string) (*oauth2.Token, error) {
+func (broker *OAuthBrokerService) FlowOAuthToken(ctx context.Context, flowId string, code string) (*oauth2.Token, error) {
 	flow, ok := broker.caches.flows.Get(flowId)
 
 	if !ok {
 		return nil, fmt.Errorf("oauth flow not found: %s", flowId)
 	}
 
-	token, err := flow.Service.GetToken(code, flow.Verifier)
+	token, err := flow.Service.GetToken(ctx, code, flow.Verifier)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange code for token: %w", err)
@@ -180,7 +180,7 @@ func (broker *OAuthBrokerService) FlowOAuthToken(flowId string, code string) (*o
 	return token, nil
 }
 
-func (broker *OAuthBrokerService) FlowOAuthUserinfo(flowId string) (*model.Claims, error) {
+func (broker *OAuthBrokerService) FlowOAuthUserinfo(ctx context.Context, flowId string) (*model.Claims, error) {
 	flow, ok := broker.caches.flows.Get(flowId)
 
 	if !ok {
@@ -191,7 +191,7 @@ func (broker *OAuthBrokerService) FlowOAuthUserinfo(flowId string) (*model.Claim
 		return nil, fmt.Errorf("oauth token not found for flow: %s", flowId)
 	}
 
-	userinfo, err := flow.Service.GetUserinfo(flow.Token)
+	userinfo, err := flow.Service.GetUserinfo(ctx, flow.Token)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get userinfo: %w", err)

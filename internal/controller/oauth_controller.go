@@ -180,7 +180,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 	}
 
 	code := c.Query("code")
-	_, err = controller.broker.FlowOAuthToken(flowId, code)
+	_, err = controller.broker.FlowOAuthToken(c.Request.Context(), flowId, code)
 
 	if err != nil {
 		controller.log.App.Error().Err(err).Msg("Failed to exchange code for token")
@@ -188,7 +188,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 		return
 	}
 
-	user, err := controller.broker.FlowOAuthUserinfo(flowId)
+	user, err := controller.broker.FlowOAuthUserinfo(c.Request.Context(), flowId)
 
 	if err != nil {
 		controller.log.App.Error().Err(err).Msg("Failed to get user info from OAuth provider")

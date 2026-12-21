@@ -17,12 +17,12 @@ type OAuthUserinfoExtractor func(client *http.Client, ctx context.Context, url s
 type OAuthService struct {
 	serviceCfg        model.OAuthServiceConfig
 	config            *oauth2.Config
-	ctx               context.Context
+	httpClient        *http.Client
 	userinfoExtractor OAuthUserinfoExtractor
 	id                string
 }
 
-func NewOAuthService(config model.OAuthServiceConfig, id string, ctx context.Context) *OAuthService {
+func NewOAuthService(config model.OAuthServiceConfig, id string) *OAuthService {
 	httpClient := &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
@@ -33,8 +33,6 @@ func NewOAuthService(config model.OAuthServiceConfig, id string, ctx context.Con
 			},
 		},
 	}
-	vctx := context.WithValue(ctx, oauth2.HTTPClient, httpClient)
-
 	return &OAuthService{
 		serviceCfg: config,
 		config: &oauth2.Config{
@@ -47,7 +45,7 @@ func NewOAuthService(config model.OAuthServiceConfig, id string, ctx context.Con
 				TokenURL: config.TokenURL,
 			},
 		},
-		ctx:               vctx,
+		httpClient:        httpClient,
 		userinfoExtractor: defaultExtractor,
 		id:                id,
 	}
@@ -77,13 +75,20 @@ func (s *OAuthService) GetAuthURL(state, verifier string) string {
 	return s.config.AuthCodeURL(state, oauth2.AccessTypeOnline, oauth2.S256ChallengeOption(verifier))
 }
 
-func (s *OAuthService) GetToken(code string, verifier string) (*oauth2.Token, error) {
-	return s.config.Exchange(s.ctx, code, oauth2.VerifierOption(verifier))
+// requestContext attaches the service's HTTP client to a caller-provided
+// context, so the oauth2 library uses it for the outbound call while the
+// caller's cancellation and deadline still apply.
+func (s *OAuthService) requestContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, oauth2.HTTPClient, s.httpClient)
 }
 
-func (s *OAuthService) GetUserinfo(token *oauth2.Token) (*model.Claims, error) {
-	client := oauth2.NewClient(s.ctx, oauth2.StaticTokenSource(token))
-	res, err := s.userinfoExtractor(client, s.ctx, s.serviceCfg.UserinfoURL, s.mapClaims)
+func (s *OAuthService) GetToken(ctx context.Context, code string, verifier string) (*oauth2.Token, error) {
+	return s.config.Exchange(s.requestContext(ctx), code, oauth2.VerifierOption(verifier))
+}
+
+func (s *OAuthService) GetUserinfo(ctx context.Context, token *oauth2.Token) (*model.Claims, error) {
+	client := oauth2.NewClient(s.requestContext(ctx), oauth2.StaticTokenSource(token))
+	res, err := s.userinfoExtractor(client, ctx, s.serviceCfg.UserinfoURL, s.mapClaims)
 	if err != nil {
 		return nil, err
 	}
