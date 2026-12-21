@@ -1072,7 +1072,7 @@ func TestOIDCController(t *testing.T) {
 			},
 		},
 		{
-			description: "Token returns server_error when the refresh token is unknown",
+			description: "Token returns invalid_grant when the refresh token is unknown",
 			run: func(t *testing.T, router *gin.Engine, recorder *httptest.ResponseRecorder) {
 				form := url.Values{}
 				form.Set("grant_type", "refresh_token")
@@ -1085,7 +1085,8 @@ func TestOIDCController(t *testing.T) {
 				router.ServeHTTP(recorder, req)
 
 				assert.Equal(t, http.StatusBadRequest, recorder.Code)
-				assert.Contains(t, recorder.Body.String(), "server_error")
+				assert.Contains(t, recorder.Body.String(), "invalid_grant")
+				assert.NotContains(t, recorder.Body.String(), "server_error")
 			},
 		},
 
@@ -1163,7 +1164,8 @@ func TestOIDCController(t *testing.T) {
 				router.ServeHTTP(recorder, req)
 
 				assert.Equal(t, http.StatusUnauthorized, recorder.Code)
-				assert.Contains(t, recorder.Body.String(), "invalid_grant")
+				assert.Contains(t, recorder.Body.String(), "invalid_token")
+				assert.NotContains(t, recorder.Body.String(), "invalid_grant")
 			},
 		},
 		{

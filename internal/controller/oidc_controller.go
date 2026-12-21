@@ -674,6 +674,14 @@ func (controller *OIDCController) token(c *gin.Context) {
 		tokenRes, err := controller.oidc.RefreshAccessToken(c, req.RefreshToken, creds.ClientID)
 
 		if err != nil {
+			if errors.Is(err, service.ErrTokenNotFound) {
+				controller.log.App.Warn().Msg("Refresh token not found")
+				c.JSON(400, gin.H{
+					"error": "invalid_grant",
+				})
+				return
+			}
+
 			if errors.Is(err, service.ErrTokenExpired) {
 				controller.log.App.Warn().Msg("Refresh token expired")
 				c.JSON(400, gin.H{
@@ -767,7 +775,7 @@ func (controller *OIDCController) userinfo(c *gin.Context) {
 		if errors.Is(err, service.ErrTokenNotFound) {
 			controller.log.App.Warn().Msg("OIDC userinfo accessed with invalid token")
 			c.JSON(401, gin.H{
-				"error": "invalid_grant",
+				"error": "invalid_token",
 			})
 			return
 		}
