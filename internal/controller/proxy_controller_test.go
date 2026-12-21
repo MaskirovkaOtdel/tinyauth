@@ -26,6 +26,10 @@ func TestProxyController(t *testing.T) {
 	cfg, runtime := test.CreateTestConfigs(t)
 	cfg.Auth.IP.Block = []string{"198.51.100.9"}
 
+	// This suite exercises the forward-auth and IP ACL paths, which only
+	// run when trusted proxies are configured, so opt in explicitly.
+	runtime.TrustedProxiesConfigured = true
+
 	const browserUserAgent = `
 	Mozilla/5.0 (Linux; Android 8.0.0; SM-G955U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36`
 

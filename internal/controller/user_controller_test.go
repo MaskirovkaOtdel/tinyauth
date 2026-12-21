@@ -170,8 +170,8 @@ func TestUserController(t *testing.T) {
 				assert.Equal(args.t, "example.com", cookie.Domain)
 
 				// 3 seconds should be more than enough for even slow test environments
-				assert.GreaterOrEqual(args.t, cookie.MaxAge, 7)
-				assert.LessOrEqual(args.t, cookie.MaxAge, 10)
+				assert.GreaterOrEqual(args.t, cookie.MaxAge, cfg.Auth.SessionExpiry-3)
+				assert.LessOrEqual(args.t, cookie.MaxAge, cfg.Auth.SessionExpiry)
 			},
 		},
 		{
@@ -383,8 +383,8 @@ func TestUserController(t *testing.T) {
 				assert.Equal(args.t, "tinyauth-session", totpCookie.Name)
 				assert.True(args.t, totpCookie.HttpOnly)
 				assert.Equal(args.t, "example.com", totpCookie.Domain)
-				assert.GreaterOrEqual(args.t, totpCookie.MaxAge, 7)
-				assert.LessOrEqual(args.t, totpCookie.MaxAge, 10)
+				assert.GreaterOrEqual(args.t, totpCookie.MaxAge, cfg.Auth.SessionExpiry-3)
+				assert.LessOrEqual(args.t, totpCookie.MaxAge, cfg.Auth.SessionExpiry)
 
 				completed, err := args.sessionsSvc.Get(context.TODO(), totpCookie.Value)
 				require.NoError(args.t, err)

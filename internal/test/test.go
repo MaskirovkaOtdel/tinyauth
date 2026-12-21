@@ -45,8 +45,8 @@ func CreateTestConfigs(t *testing.T) (model.Config, model.RuntimeConfig) {
 		},
 		Auth: model.AuthConfig{
 			LinkingMode:     "both",
-			SessionExpiry:   10,
-			LoginTimeout:    10,
+			SessionExpiry:   86400,
+			LoginTimeout:    300,
 			LoginMaxRetries: 3,
 			ACLs: model.ACLsConfig{
 				Policy: "allow",
@@ -232,10 +232,14 @@ func CreateTestConfigs(t *testing.T) (model.Config, model.RuntimeConfig) {
 				},
 			},
 		},
-		CookieDomain:             "example.com",
-		AppURL:                   "https://tinyauth.example.com",
-		SessionCookieName:        "tinyauth-session",
-		TrustedProxiesConfigured: true,
+		CookieDomain:      "example.com",
+		AppURL:            "https://tinyauth.example.com",
+		SessionCookieName: "tinyauth-session",
+		// No trusted proxies are configured in the test config above, so
+		// this stays false, matching how the router bootstrap only sets
+		// it when trusted proxies are actually configured. Suites that
+		// need the trusted posture set it explicitly.
+		TrustedProxiesConfigured: false,
 	}
 
 	return config, runtime
