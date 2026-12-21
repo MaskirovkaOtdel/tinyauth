@@ -5,6 +5,7 @@
 /tinyauth
 /tinyauth-arm64
 /tinyauth-amd64
+/tinyauth-amd64.exe
 
 # test docker compose
 /docker-compose.test*

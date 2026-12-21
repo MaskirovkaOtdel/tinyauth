@@ -7,7 +7,10 @@ GOARCH := $(shell go env GOARCH)
 TAG_NAME := $(shell git describe --abbrev=0 --exact-match 2> /dev/null || echo "main")
 COMMIT_HASH := $(shell git rev-parse HEAD)
 BUILD_TIMESTAMP := $(shell date '+%Y-%m-%dT%H:%M:%S')
-BIN_NAME := tinyauth-$(GOARCH)
+ifeq ($(GOOS),windows)
+BIN_EXT := .exe
+endif
+BIN_NAME := tinyauth-$(GOARCH)$(BIN_EXT)
 LDFLAGS := -s -w
 # Whatever 6MB serialization lib Gin is using
 GIN_BUILD_TAGS := nomsgpack
