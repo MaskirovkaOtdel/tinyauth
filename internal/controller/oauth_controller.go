@@ -162,15 +162,15 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 
 	http.SetCookie(c.Writer, cookie)
 
-	flow, ok := controller.broker.GetFlow(flowId)
+	// Consuming the flow here means a second callback carrying the same
+	// flow cookie finds nothing and can never repeat the code exchange.
+	flow, ok := controller.broker.ConsumeFlow(flowId)
 
 	if !ok {
 		controller.log.App.Error().Err(err).Msg("Failed to get OAuth flow")
 		c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/error", controller.runtime.AppURL))
 		return
 	}
-
-	defer controller.broker.EndFlow(flowId)
 
 	state := c.Query("state")
 	if state != flow.State {
@@ -180,7 +180,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 	}
 
 	code := c.Query("code")
-	_, err = controller.broker.FlowOAuthToken(flowId, code)
+	_, err = controller.broker.FlowOAuthToken(&flow, code)
 
 	if err != nil {
 		controller.log.App.Error().Err(err).Msg("Failed to exchange code for token")
@@ -188,7 +188,7 @@ func (controller *OAuthController) oauthCallbackHandler(c *gin.Context) {
 		return
 	}
 
-	user, err := controller.broker.FlowOAuthUserinfo(flowId)
+	user, err := controller.broker.FlowOAuthUserinfo(flow)
 
 	if err != nil {
 		controller.log.App.Error().Err(err).Msg("Failed to get user info from OAuth provider")

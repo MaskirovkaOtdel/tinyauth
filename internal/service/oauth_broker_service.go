@@ -156,13 +156,7 @@ func (broker *OAuthBrokerService) FlowAuthURL(flowId string) (string, bool) {
 	return flow.Service.GetAuthURL(flow.State, flow.Verifier), true
 }
 
-func (broker *OAuthBrokerService) FlowOAuthToken(flowId string, code string) (*oauth2.Token, error) {
-	flow, ok := broker.caches.flows.Get(flowId)
-
-	if !ok {
-		return nil, fmt.Errorf("oauth flow not found: %s", flowId)
-	}
-
+func (broker *OAuthBrokerService) FlowOAuthToken(flow *OAuthFlow, code string) (*oauth2.Token, error) {
 	token, err := flow.Service.GetToken(code, flow.Verifier)
 
 	if err != nil {
@@ -171,24 +165,12 @@ func (broker *OAuthBrokerService) FlowOAuthToken(flowId string, code string) (*o
 
 	flow.Token = token
 
-	ok = broker.caches.flows.Update(flowId, flow, 0)
-
-	if !ok {
-		return nil, fmt.Errorf("failed to update oauth flow in cache")
-	}
-
 	return token, nil
 }
 
-func (broker *OAuthBrokerService) FlowOAuthUserinfo(flowId string) (*model.Claims, error) {
-	flow, ok := broker.caches.flows.Get(flowId)
-
-	if !ok {
-		return nil, fmt.Errorf("oauth flow not found: %s", flowId)
-	}
-
+func (broker *OAuthBrokerService) FlowOAuthUserinfo(flow OAuthFlow) (*model.Claims, error) {
 	if flow.Token == nil {
-		return nil, fmt.Errorf("oauth token not found for flow: %s", flowId)
+		return nil, fmt.Errorf("oauth token not found for flow")
 	}
 
 	userinfo, err := flow.Service.GetUserinfo(flow.Token)
@@ -204,6 +186,22 @@ func (broker *OAuthBrokerService) GetFlow(flowId string) (OAuthFlow, bool) {
 	return broker.caches.flows.Get(flowId)
 }
 
-func (broker *OAuthBrokerService) EndFlow(flowId string) {
-	broker.caches.flows.Delete(flowId)
+// ConsumeFlow removes the flow from the cache and returns it in a single
+// locked step, so only the first caller can ever proceed with a flow. The
+// caller owns the returned flow from that point on: the token exchange and
+// userinfo lookup run against it directly instead of going back to the
+// cache, and there is nothing left to clean up once the callback finishes.
+func (broker *OAuthBrokerService) ConsumeFlow(flowId string) (OAuthFlow, bool) {
+	var flow OAuthFlow
+	var ok bool
+
+	broker.caches.flows.WithLock(func(actions cache.CacheStoreActions[OAuthFlow]) {
+		flow, ok = actions.Get(flowId)
+
+		if ok {
+			actions.Delete(flowId)
+		}
+	})
+
+	return flow, ok
 }
