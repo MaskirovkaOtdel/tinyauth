@@ -995,11 +995,19 @@ func (service *OIDCService) IsCodeUsed(codeHash string) (string, bool) {
 	return entry.Sub, true
 }
 
+// usedCodeTTL is how long a used authorization code stays detectable, so a
+// replay can still revoke the tokens that were issued from it. The refresh
+// token lives the longest of those tokens, so the window matches its
+// lifetime instead of a fixed short interval.
+func (service *OIDCService) usedCodeTTL() time.Duration {
+	return time.Duration(service.config.Auth.SessionExpiry*2) * time.Second
+}
+
 func (service *OIDCService) MarkCodeAsUsed(codeHash string, sub string) {
 	entry := UsedCodeEntry{
 		Sub: sub,
 	}
-	service.caches.usedCode.Set(codeHash, entry, 2*time.Minute)
+	service.caches.usedCode.Set(codeHash, entry, service.usedCodeTTL())
 }
 
 func (service *OIDCService) DeleteSessionBySub(ctx context.Context, sub string) error {

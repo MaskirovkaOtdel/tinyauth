@@ -15,6 +15,7 @@ import (
 
 	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
+	"github.com/tinyauthapp/tinyauth/pkg/cache"
 )
 
 func TestOIDCService_DecodeIDToken(t *testing.T) {
@@ -659,4 +660,52 @@ func TestOIDCService_ConsentIdentity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOIDCService_UsedCodeTTL(t *testing.T) {
+	tests := []struct {
+		name          string
+		sessionExpiry int
+		expected      time.Duration
+	}{
+		{
+			name:          "default session expiry tracks the refresh token lifetime",
+			sessionExpiry: 86400,
+			expected:      48 * time.Hour,
+		},
+		{
+			name:          "custom session expiry scales the window",
+			sessionExpiry: 3600,
+			expected:      2 * time.Hour,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := &model.Config{}
+			config.Auth.SessionExpiry = tt.sessionExpiry
+
+			service := &OIDCService{config: config}
+
+			assert.Equal(t, tt.expected, service.usedCodeTTL())
+			assert.Greater(t, service.usedCodeTTL(), 2*time.Minute)
+		})
+	}
+}
+
+func TestOIDCService_MarkCodeAsUsed(t *testing.T) {
+	config := &model.Config{}
+	config.Auth.SessionExpiry = 86400
+
+	service := &OIDCService{config: config}
+	service.caches.usedCode = cache.NewCacheStore[UsedCodeEntry](256)
+
+	service.MarkCodeAsUsed("some-code-hash", "some-sub")
+
+	sub, ok := service.IsCodeUsed("some-code-hash")
+	assert.True(t, ok)
+	assert.Equal(t, "some-sub", sub)
+
+	_, ok = service.IsCodeUsed("other-code-hash")
+	assert.False(t, ok)
 }
