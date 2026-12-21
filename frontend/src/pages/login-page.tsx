@@ -19,6 +19,10 @@ import { SeperatorWithChildren } from "@/components/ui/separator";
 import { useAppContext } from "@/context/app-context";
 import { useUserContext } from "@/context/user-context";
 import { LoginSchema } from "@/schemas/login-schema";
+import {
+  loginResponseSchema,
+  oauthUrlResponseSchema,
+} from "@/schemas/mutation-response-schemas";
 import { useMutation } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { useEffect, useId, useRef, useState } from "react";
@@ -97,8 +101,9 @@ export const LoginPage = () => {
     isPending: oauthIsPending,
     variables: oauthVariables,
   } = useMutation({
-    mutationFn: (provider: string) => {
-      return api.get(`oauth/url/${provider}${compiledParams}`);
+    mutationFn: async (provider: string) => {
+      const res = await api.get(`oauth/url/${provider}${compiledParams}`);
+      return oauthUrlResponseSchema.parse(res.data);
     },
     mutationKey: ["oauth"],
     onSuccess: (data) => {
@@ -107,7 +112,7 @@ export const LoginPage = () => {
       });
 
       redirectTimer.current = window.setTimeout(() => {
-        window.location.replace(data.data.url);
+        window.location.replace(data.url);
       }, 500);
 
       if (isOauthAutoRedirect) {
@@ -125,10 +130,13 @@ export const LoginPage = () => {
   });
 
   const { mutate: loginMutate, isPending: loginIsPending } = useMutation({
-    mutationFn: (values: LoginSchema) => api.post("user/login", values),
+    mutationFn: async (values: LoginSchema) => {
+      const res = await api.post("user/login", values);
+      return loginResponseSchema.parse(res.data);
+    },
     mutationKey: ["login"],
     onSuccess: (data) => {
-      if (data.data.totpPending) {
+      if (data.totpPending) {
         window.location.replace(`/totp${compiledParams}`);
         return;
       }
@@ -222,8 +230,8 @@ export const LoginPage = () => {
           <CardFooter className="flex flex-col items-stretch">
             <Button
               onClick={() => {
-                if (oauthData?.data.url) {
-                  window.location.replace(oauthData.data.url);
+                if (oauthData?.url) {
+                  window.location.replace(oauthData.url);
                 } else {
                   setIsOauthAutoRedirect(false);
                   toast.error(t("loginOauthFailTitle"), {

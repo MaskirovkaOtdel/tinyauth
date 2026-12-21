@@ -27,6 +27,7 @@ import {
 } from "@/lib/hooks/screen-params";
 import {useEffect, useState} from "react";
 import { z } from "zod";
+import { authorizeCompleteResponseSchema } from "@/schemas/mutation-response-schemas";
 
 type Scope = {
   id: string;
@@ -106,17 +107,18 @@ export const AuthorizePage = () => {
   const [skipConsentChecked, setSkipConsentChecked] = useState(false);
 
   const { mutate: authorizeMutate, isPending: authorizePending } = useMutation({
-    mutationFn: () => {
-      return api.post("oidc/authorize-complete", {
+    mutationFn: async () => {
+      const res = await api.post("oidc/authorize-complete", {
         ticket: screenParams.oidc_ticket,
       });
+      return authorizeCompleteResponseSchema.parse(res.data);
     },
     mutationKey: ["authorize", screenParams.oidc_ticket],
     onSuccess: (data) => {
       toast.info(t("authorizeSuccessTitle"), {
         description: t("authorizeSuccessSubtitle"),
       });
-      window.location.replace(data.data.redirect_uri);
+      window.location.replace(data.redirect_uri);
     },
     onError: (error) => {
       window.location.replace(
