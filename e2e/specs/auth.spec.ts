@@ -25,6 +25,9 @@ test('should be able to logout', async ({ page }) => {
     await loginFixture.expectSuccess('user1')
     const logoutFixture = new LogoutFixture(page);
     await logoutFixture.run()
+    await logoutFixture.expectSuccess()
+    await page.goto('http://whoami.127.0.0.1.sslip.io');
+    await expect(page.getByText('Welcome back, please login')).toBeVisible()
 })
 
 test('should be able to login with totp', async ({ page }) => {
