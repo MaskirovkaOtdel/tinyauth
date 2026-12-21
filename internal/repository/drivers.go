@@ -10,7 +10,7 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	pgxmigrate "github.com/golang-migrate/migrate/v4/database/pgx/v5"
-	"github.com/golang-migrate/migrate/v4/database/sqlite3"
+	"github.com/golang-migrate/migrate/v4/database/sqlite"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/tinyauthapp/tinyauth/internal/assets"
@@ -59,13 +59,13 @@ func SetupSQLite(databasePath string) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to create migrations: %w", err)
 	}
 
-	target, err := sqlite3.WithInstance(db, &sqlite3.Config{})
+	target, err := sqlite.WithInstance(db, &sqlite.Config{})
 
 	if err != nil {
-		return nil, fmt.Errorf("failed to create sqlite3 instance: %w", err)
+		return nil, fmt.Errorf("failed to create sqlite instance: %w", err)
 	}
 
-	migrator, err := migrate.NewWithInstance("iofs", migrations, "sqlite3", target)
+	migrator, err := migrate.NewWithInstance("iofs", migrations, "sqlite", target)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to create migrator: %w", err)
