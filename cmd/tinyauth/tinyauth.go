@@ -137,10 +137,11 @@ func main() {
 	if err != nil {
 		if strings.Contains(err.Error(), "command not found") {
 			fmt.Println("Command not found. Use 'tinyauth help' to see available commands.")
-			return
+			os.Exit(1)
 		}
 		if strings.Contains(err.Error(), "is not runnable") {
-			return
+			fmt.Println("The command is not runnable on its own. Use 'tinyauth help' to see available commands.")
+			os.Exit(1)
 		}
 		fatalf(err, "Failed to execute command")
 	}
