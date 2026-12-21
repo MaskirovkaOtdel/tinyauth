@@ -314,10 +314,7 @@ export const LoginPage = () => {
             onSubmit={(values) => loginMutate(values)}
             loading={loginIsPending || oauthIsPending}
             formId={formId}
-            params={(() => {
-              const eparams = searchParams.toString();
-              return eparams.length > 0 ? `?${eparams}` : "";
-            })()}
+            params={compiledParams}
           />
         )}
         {providers.length == 0 && (
