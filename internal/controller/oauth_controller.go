@@ -99,10 +99,10 @@ func (controller *OAuthController) oauthURLHandler(c *gin.Context) {
 	flowId, ok := controller.broker.BeginOAuthFlow(req.Provider, reqParams)
 
 	if !ok {
-		controller.log.App.Error().Err(err).Msg("Failed to initiate OAuth flow")
-		c.JSON(500, gin.H{
-			"status":  500,
-			"message": "Internal Server Error",
+		controller.log.App.Warn().Str("provider", req.Provider).Msg("OAuth provider not configured")
+		c.JSON(404, gin.H{
+			"status":  404,
+			"message": "OAuth provider not found",
 		})
 		return
 	}
@@ -110,7 +110,7 @@ func (controller *OAuthController) oauthURLHandler(c *gin.Context) {
 	authUrl, ok := controller.broker.FlowAuthURL(flowId)
 
 	if !ok {
-		controller.log.App.Error().Err(err).Msg("Failed to get OAuth URL for flow")
+		controller.log.App.Error().Str("flowId", flowId).Msg("Failed to get OAuth URL for flow")
 		c.JSON(500, gin.H{
 			"status":  500,
 			"message": "Internal Server Error",

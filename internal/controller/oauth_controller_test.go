@@ -209,6 +209,53 @@ func TestOAuthCallback_Subject(t *testing.T) {
 	})
 }
 
+func TestOAuthURL_UnconfiguredProvider(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	cfg, runtime := test.CreateTestConfigs(t)
+	runtime.OAuthProviders = map[string]model.OAuthServiceConfig{
+		"test": {},
+	}
+
+	var logs bytes.Buffer
+	log := logger.NewLogger().WithTestConfig().WithWriter(&logs)
+	log.Init()
+
+	dg := ding.New(t.Context())
+	broker := service.NewOAuthBrokerService(service.OAuthBrokerServiceInput{
+		Log:     log,
+		Runtime: &runtime,
+		Ding:    dg,
+		Ctx:     t.Context(),
+	})
+
+	router := gin.New()
+	NewOAuthController(OAuthControllerInput{
+		Log:           log,
+		Config:        &cfg,
+		RuntimeConfig: &runtime,
+		RouterGroup:   router.Group("/api"),
+		OAuthBroker:   broker,
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/oauth/url/nonexistent", nil)
+
+	recorder := httptest.NewRecorder()
+	serveControllerRequest(router, recorder, req)
+
+	assert.Equal(t, http.StatusNotFound, recorder.Code)
+
+	var body struct {
+		Status  int    `json:"status"`
+		Message string `json:"message"`
+	}
+
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	assert.Equal(t, http.StatusNotFound, body.Status)
+	assert.Contains(t, logs.String(), "nonexistent")
+	assert.Contains(t, logs.String(), "not configured")
+}
+
 func TestOAuthController_isRedirectSafe(t *testing.T) {
 	log := logger.NewLogger().WithTestConfig()
 	log.Init()
