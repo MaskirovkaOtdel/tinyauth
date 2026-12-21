@@ -9,16 +9,15 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
-	"github.com/docker/docker/api/types/events"
-	"github.com/docker/docker/api/types/filters"
+	"github.com/moby/moby/api/types/events"
 	"github.com/steveiliop56/ding"
 	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils/decoders"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
 	"go.uber.org/dig"
 
-	container "github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/client"
+	container "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 )
 
 var (
@@ -113,7 +112,7 @@ func (docker *DockerService) connect() (*client.Client, error) {
 		return nil, err
 	}
 
-	_, err = cli.Ping(docker.ctx)
+	_, err = cli.Ping(docker.ctx, client.PingOptions{NegotiateAPIVersion: true})
 
 	if err != nil {
 		_ = cli.Close()
@@ -124,11 +123,23 @@ func (docker *DockerService) connect() (*client.Client, error) {
 }
 
 func (docker *DockerService) getContainers() ([]container.Summary, error) {
-	return docker.client.ContainerList(docker.ctx, container.ListOptions{})
+	res, err := docker.client.ContainerList(docker.ctx, client.ContainerListOptions{})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return res.Items, nil
 }
 
 func (docker *DockerService) inspectContainer(containerId string) (container.InspectResponse, error) {
-	return docker.client.ContainerInspect(docker.ctx, containerId)
+	res, err := docker.client.ContainerInspect(docker.ctx, containerId, client.ContainerInspectOptions{})
+
+	if err != nil {
+		return container.InspectResponse{}, err
+	}
+
+	return res.Container, nil
 }
 
 func (docker *DockerService) sync() error {
@@ -196,16 +207,13 @@ func (docker *DockerService) syncFromEvent(event events.Message) {
 	}
 }
 
-func (docker *DockerService) buildEventsKV() filters.Args {
+func (docker *DockerService) buildEventsFilters() client.Filters {
 	vals := []string{"start", "restart", "stop", "kill", "die"}
-	kv := make([]filters.KeyValuePair, len(vals))
-	for i, v := range vals {
-		kv[i] = filters.KeyValuePair{
-			Key:   "event",
-			Value: v,
-		}
+	eventFilters := make(map[string]bool, len(vals))
+	for _, v := range vals {
+		eventFilters[v] = true
 	}
-	return filters.NewArgs(kv...)
+	return client.Filters{"event": eventFilters}
 }
 
 func (docker *DockerService) monitor(ctx context.Context) {
@@ -218,9 +226,10 @@ func (docker *DockerService) monitor(ctx context.Context) {
 	for ctx.Err() == nil {
 		streamCtx, cancel := context.WithCancel(ctx)
 
-		stream, chErr := docker.client.Events(streamCtx, events.ListOptions{
-			Filters: docker.buildEventsKV(),
+		eventsResult := docker.client.Events(streamCtx, client.EventsListOptions{
+			Filters: docker.buildEventsFilters(),
 		})
+		stream, chErr := eventsResult.Messages, eventsResult.Err
 
 		if err := docker.sync(); err != nil {
 			docker.log.App.Error().Err(err).Msg("Failed to sync docker apps")
