@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils/logger"
@@ -972,5 +973,49 @@ func TestIPBypassedRule(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, tt.rule.Evaluate(tt.ctx))
 		})
+	}
+}
+
+func TestCompilePathRegex(t *testing.T) {
+	t.Run("returns the cached regex on repeated calls", func(t *testing.T) {
+		first, err := compilePathRegex("^/cached-path")
+		require.NoError(t, err)
+		require.NotNil(t, first)
+
+		second, err := compilePathRegex("^/cached-path")
+		require.NoError(t, err)
+		assert.Same(t, first, second)
+		assert.True(t, first.MatchString("/cached-path"))
+	})
+
+	t.Run("caches compile errors", func(t *testing.T) {
+		_, err := compilePathRegex("[invalid")
+		require.Error(t, err)
+
+		_, err = compilePathRegex("[invalid")
+		require.Error(t, err)
+	})
+}
+
+func BenchmarkAuthEnabledRulePathRegex(b *testing.B) {
+	log := logger.NewLogger().WithTestConfig()
+	log.Init()
+
+	rule := &AuthEnabledRule{Log: log}
+
+	ctx := &ACLContext{
+		ACLs: &model.App{
+			Path: model.AppPath{
+				Block: "^/admin",
+				Allow: "^/public",
+			},
+		},
+		Path: "/public/page",
+	}
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		rule.Evaluate(ctx)
 	}
 }

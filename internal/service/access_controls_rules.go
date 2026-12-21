@@ -4,6 +4,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/tinyauthapp/tinyauth/internal/model"
 	"github.com/tinyauthapp/tinyauth/internal/utils"
@@ -186,13 +187,36 @@ type AuthEnabledRule struct {
 	Log *logger.Logger
 }
 
+type compiledPathRegex struct {
+	regex *regexp.Regexp
+	err   error
+}
+
+// Path patterns come from app configuration and the same pattern is
+// evaluated on every proxied request, so compiled results (including
+// compile errors) are cached by pattern instead of recompiling per request.
+var pathRegexCache sync.Map // map[string]compiledPathRegex
+
+func compilePathRegex(pattern string) (*regexp.Regexp, error) {
+	if cached, ok := pathRegexCache.Load(pattern); ok {
+		compiled := cached.(compiledPathRegex)
+		return compiled.regex, compiled.err
+	}
+
+	regex, err := regexp.Compile(pattern)
+
+	pathRegexCache.Store(pattern, compiledPathRegex{regex: regex, err: err})
+
+	return regex, err
+}
+
 func (rule *AuthEnabledRule) Evaluate(ctx *ACLContext) Effect {
 	if ctx.ACLs == nil {
 		return EffectDeny
 	}
 
 	if ctx.ACLs.Path.Block != "" {
-		regex, err := regexp.Compile(ctx.ACLs.Path.Block)
+		regex, err := compilePathRegex(ctx.ACLs.Path.Block)
 
 		if err != nil {
 			rule.Log.App.Error().Err(err).Msg("Failed to compile block regex")
@@ -205,7 +229,7 @@ func (rule *AuthEnabledRule) Evaluate(ctx *ACLContext) Effect {
 	}
 
 	if ctx.ACLs.Path.Allow != "" {
-		regex, err := regexp.Compile(ctx.ACLs.Path.Allow)
+		regex, err := compilePathRegex(ctx.ACLs.Path.Allow)
 
 		if err != nil {
 			rule.Log.App.Error().Err(err).Msg("Failed to compile allow regex")
