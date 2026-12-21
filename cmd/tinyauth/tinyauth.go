@@ -20,9 +20,7 @@ func main() {
 	tConfig := model.NewDefaultConfiguration(env)
 
 	loaders := []cli.ResourceLoader{
-		&loaders.FileLoader{},
-		&loaders.FlagLoader{},
-		&loaders.EnvLoader{},
+		&loaders.CompositeLoader{},
 	}
 
 	cmdTinyauth := &cli.Command{
