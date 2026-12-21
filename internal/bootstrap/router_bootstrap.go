@@ -139,6 +139,25 @@ func (app *BootstrapApp) setupRouter() error {
 	return nil
 }
 
+// newHTTPServer builds the server for both listeners with explicit
+// timeouts. Tinyauth can be exposed directly without a reverse proxy,
+// so the zero-value server is not an option: without a header timeout
+// a client can hold connections open indefinitely with slowloris-style
+// partial requests. The values are deliberately generous compared to
+// what the UI and API actually need (small JSON payloads, no streaming
+// endpoints), they only bound pathological clients.
+func newHTTPServer(address string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              address,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    1 << 20,
+	}
+}
+
 // Top down
 // 1. Unix socket (if server.socketPath)
 // 2. HTTP - default
@@ -161,10 +180,7 @@ func (app *BootstrapApp) serveHTTP(ctx context.Context) error {
 		return fmt.Errorf("failed to create tcp listener: %w", err)
 	}
 
-	server := &http.Server{
-		Addr:    address,
-		Handler: app.router.Handler(),
-	}
+	server := newHTTPServer(address, app.router.Handler())
 
 	return app.serve(listener, server, ctx, "http")
 }
@@ -189,9 +205,7 @@ func (app *BootstrapApp) serveUnix(ctx context.Context) error {
 		return fmt.Errorf("failed to create unix socket listener: %w", err)
 	}
 
-	server := &http.Server{
-		Handler: app.router.Handler(),
-	}
+	server := newHTTPServer("", app.router.Handler())
 
 	return app.serve(listener, server, ctx, "unix socket")
 }
