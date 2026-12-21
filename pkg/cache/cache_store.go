@@ -153,6 +153,11 @@ func (cs *CacheStore[T]) setCallback(key string, value T, ttl time.Duration) {
 	}
 }
 
+// Set stores a value in the cache. A positive ttl expires the entry after
+// that duration, while a ttl of zero or less stores the entry with no
+// expiry at all. Callers must never pass an unvalidated configuration
+// value as the ttl: an operator setting a cache duration of 0 almost
+// certainly means "do not cache", not "cache forever".
 func (cs *CacheStore[T]) Set(key string, value T, ttl time.Duration) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()

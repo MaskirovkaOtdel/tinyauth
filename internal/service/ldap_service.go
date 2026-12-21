@@ -228,7 +228,11 @@ func (l *LDAPService) LookupUser(filter string) (*LDAPCacheEntry, error) {
 
 	// The config option should just be UserTTL but since we have this old option
 	// everyone already uses, why break?
-	l.caches.users.Set(filter, *res, time.Duration(l.config.LDAP.GroupCacheTTL)*time.Second)
+	// A TTL of 0 disables caching, it must never reach the cache as-is
+	// because the cache treats a non-positive TTL as "never expires".
+	if l.config.LDAP.GroupCacheTTL > 0 {
+		l.caches.users.Set(filter, *res, time.Duration(l.config.LDAP.GroupCacheTTL)*time.Second)
+	}
 
 	return res, nil
 }

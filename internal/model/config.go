@@ -395,5 +395,24 @@ func (c *Config) Validate() ValidateResult {
 		res.Errors = append(res.Errors, "Invalid linking mode, supported values are: "+strings.Join(supportedLinkingModes, ", "))
 	}
 
+	// fail on negative cache durations, they can only be a typo
+	if c.LDAP.GroupCacheTTL < 0 {
+		res.Errors = append(res.Errors, "LDAP group cache TTL cannot be negative")
+	}
+
+	if c.Tailscale.CacheDuration < 0 {
+		res.Errors = append(res.Errors, "Tailscale cache duration cannot be negative")
+	}
+
+	// warn on zero cache durations, zero disables caching for that data
+	// instead of caching it forever
+	if c.LDAP.GroupCacheTTL == 0 {
+		res.Warnings = append(res.Warnings, "LDAP group cache TTL is 0, LDAP user and group lookups will not be cached")
+	}
+
+	if c.Tailscale.CacheDuration == 0 {
+		res.Warnings = append(res.Warnings, "Tailscale cache duration is 0, Tailscale device and user lists will not be cached")
+	}
+
 	return res
 }

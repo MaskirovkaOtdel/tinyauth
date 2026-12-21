@@ -166,7 +166,11 @@ func (s *TailscaleService) getDeviceList() (*tailscaleAPIDevices, bool, error) {
 		return nil, false, fmt.Errorf("failed to get device list: %w", err)
 	}
 
-	s.caches.devices.Set("devices", *devices, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
+	// A duration of 0 disables caching, it must never reach the cache
+	// as-is because the cache treats it as "never expires".
+	if s.config.Tailscale.CacheDuration > 0 {
+		s.caches.devices.Set("devices", *devices, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
+	}
 
 	return devices, false, nil
 }
@@ -186,7 +190,9 @@ func (s *TailscaleService) getUsersList() (*tailscaleAPIUsers, bool, error) {
 		return nil, false, fmt.Errorf("failed to get user list: %w", err)
 	}
 
-	s.caches.users.Set("users", *users, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
+	if s.config.Tailscale.CacheDuration > 0 {
+		s.caches.users.Set("users", *users, time.Duration(s.config.Tailscale.CacheDuration)*time.Second)
+	}
 
 	return users, false, nil
 }
