@@ -33,7 +33,6 @@ type OAuthFlow struct {
 	Verifier       string
 	Token          *oauth2.Token
 	Service        IOAuthService
-	ExpiresAt      time.Time
 	CallbackParams OAuthCallbackParams
 }
 
@@ -137,7 +136,6 @@ func (broker *OAuthBrokerService) BeginOAuthFlow(serviceName string, params OAut
 		State:          state,
 		Verifier:       verifier,
 		Service:        service,
-		ExpiresAt:      time.Now().Add(1 * time.Hour),
 		CallbackParams: params,
 	}
 
