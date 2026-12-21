@@ -2,8 +2,18 @@ package main
 
 import (
 	"log/slog"
+	"path/filepath"
 	"reflect"
+	"runtime"
 )
+
+// repoRoot returns the repository root directory (two levels above this
+// file), so the generated files land in the same place no matter which
+// directory the generator is invoked from.
+func repoRoot() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..")
+}
 
 func main() {
 	slog.Info("generating example env file")

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -34,13 +35,13 @@ func generateMarkdown() {
 	walkAndBuild(root, rootValue, rootPath, &entries, buildMdEntry, buildMdMapEntry, buildMdChildPath)
 	compiled := compileMd(entries)
 
-	err := os.Remove("config.gen.md")
+	err := os.Remove(filepath.Join(repoRoot(), "config.gen.md"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		slog.Error("failed to remove example env file", "error", err)
 		os.Exit(1)
 	}
 
-	err = os.WriteFile("config.gen.md", compiled, 0644)
+	err = os.WriteFile(filepath.Join(repoRoot(), "config.gen.md"), compiled, 0644)
 	if err != nil {
 		slog.Error("failed to write example env file", "error", err)
 		os.Exit(1)

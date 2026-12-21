@@ -1,3 +1,3 @@
 package tinyauth
 
-//go:generate go run github.com/tinyauthapp/tinyauth/gen/docs
+//go:generate go run -C gen ./docs
