@@ -36,12 +36,22 @@ const BaseLayout = ({ children }: { children: React.ReactNode }) => {
 export const Layout = () => {
   const { app, ui } = useAppContext();
   const [ignoreDomainWarning, setIgnoreDomainWarning] = useState(() => {
-    return window.sessionStorage.getItem("ignoreDomainWarning") === "true";
+    try {
+      return window.sessionStorage.getItem("ignoreDomainWarning") === "true";
+    } catch {
+      // Blocked storage must not take down the whole layout; just show the
+      // warning again next time.
+      return false;
+    }
   });
   const currentUrl = window.location.origin;
 
   const handleIgnore = useCallback(() => {
-    window.sessionStorage.setItem("ignoreDomainWarning", "true");
+    try {
+      window.sessionStorage.setItem("ignoreDomainWarning", "true");
+    } catch {
+      // Blocked storage; dismissing for this render is enough.
+    }
     setIgnoreDomainWarning(true);
   }, [setIgnoreDomainWarning]);
 
