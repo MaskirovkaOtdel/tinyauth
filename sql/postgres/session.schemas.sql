@@ -6,3 +6,5 @@ CREATE TABLE IF NOT EXISTS "sessions" (
     "context_json" TEXT NOT NULL,
     FOREIGN KEY("identity_uuid") REFERENCES "identities"("uuid") ON DELETE CASCADE
 );
+
+CREATE INDEX "sessions_expires_at_lookup" ON "sessions" ("expires_at");

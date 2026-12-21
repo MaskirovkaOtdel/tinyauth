@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS "oidc_sessions" (
     "userinfo_json" TEXT NOT NULL
 );
 
+CREATE INDEX "oidc_sessions_expiry_lookup" ON "oidc_sessions" ("token_expires_at", "refresh_token_expires_at");
+
 CREATE TABLE IF NOT EXISTS "oidc_consents" (
     "identity_uuid" TEXT NOT NULL,
     "client_id" TEXT NOT NULL,
