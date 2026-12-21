@@ -258,7 +258,7 @@ func (cs *CacheStore[T]) SetMaxSize(maxSize int) {
 	}
 }
 func (cs *CacheStore[T]) GetMaxSize() int {
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
 	return cs.maxSize
 }
