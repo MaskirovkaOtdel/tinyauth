@@ -11,7 +11,6 @@ import {
   FormMessage,
 } from "../ui/form";
 import { loginSchema, LoginSchema } from "@/schemas/login-schema";
-import z from "zod";
 
 interface Props {
   onSubmit: (data: LoginSchema) => void;
@@ -23,11 +22,6 @@ interface Props {
 export const LoginForm = (props: Props) => {
   const { onSubmit, loading, formId } = props;
   const { t } = useTranslation();
-
-  z.config({
-    customError: (iss) =>
-      iss.input === undefined ? t("fieldRequired") : t("invalidInput"),
-  });
 
   const form = useForm<LoginSchema>({
     resolver: zodResolver(loginSchema),

@@ -3,9 +3,7 @@ import { Input } from "../ui/input";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { totpSchema, TotpSchema } from "@/schemas/totp-schema";
-import { useTranslation } from "react-i18next";
 import { useRef } from "react";
-import z from "zod";
 
 interface Props {
   formId: string;
@@ -14,13 +12,7 @@ interface Props {
 
 export const TotpForm = (props: Props) => {
   const { formId, onSubmit } = props;
-  const { t } = useTranslation();
   const autoSubmittedRef = useRef(false);
-
-  z.config({
-    customError: (iss) =>
-      iss.input === undefined ? t("fieldRequired") : t("invalidInput"),
-  });
 
   const form = useForm<TotpSchema>({
     resolver: zodResolver(totpSchema),
